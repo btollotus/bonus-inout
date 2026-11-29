@@ -7,10 +7,6 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 
 const HIDE_NAV_PATHS = ["/login", "/accept-invite", "/reset-password"];
 
-const SHEET_ID = "1bCejl7Fw5Zke7lplp1S2_1aNqOij4jyqPn5cwRdNt-I";
-const API_KEY  = "AIzaSyCE_cEcRke2p-hw1RvQzJHnFHXR3gpNIAs";
-const SIGNAGE_LAST_SEEN_KEY = "signage_last_seen_at";
-
 type NewWoNotification = {
   id: string;
   client_name: string;
@@ -79,9 +75,6 @@ export default function TopNavWrapper({ role, email }: { role?: string; email?: 
   const channelRef = useRef<RealtimeChannel | null>(null);
   const pageLoadTimeRef = useRef<string>(new Date().toISOString());
 
-    // ── 제작문의 배지 ──
-    const [quoteBadge, setQuoteBadge] = useState(0);
-
   // ── 사진 전송 ──
   const [photoStatus, setPhotoStatus] = useState<"idle" | "sending" | "success" | "error">("idle");
   const [photoError, setPhotoError] = useState<string>("");
@@ -90,34 +83,7 @@ export default function TopNavWrapper({ role, email }: { role?: string; email?: 
   const galleryRef = useRef<HTMLInputElement | null>(null);
   const canPhoto = role === "ADMIN" || role === "SUBADMIN";
 
-   // ── 제작문의 폴링 ──
-   useEffect(() => {
-    if (hide) return;
-    const RANGE = "'설문지 응답 시트1'!A2:A";
-    const url = `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${encodeURIComponent(RANGE)}?key=${API_KEY}`;
-
-    async function poll() {
-      try {
-        const res  = await fetch(url);
-        const json = await res.json();
-        const rows: string[][] = json.values ?? [];
-        const lastSeenMs = parseInt(localStorage.getItem(SIGNAGE_LAST_SEEN_KEY) ?? "0");
-        let count = 0;
-        for (const row of rows) {
-          const ts = row[0] ?? "";
-          const ms = ts ? new Date(ts).getTime() : 0;
-          if (!isNaN(ms) && ms > lastSeenMs) count++;
-        }
-        setQuoteBadge(count);
-      } catch {}
-    }
-
-    poll();
-    const timer = setInterval(poll, 60_000);
-    return () => clearInterval(timer);
-  }, [hide]);
-
-  // 성공 메시지 3초 후 자동 사라짐
+   // 성공 메시지 3초 후 자동 사라짐
   useEffect(() => {
     if (photoStatus === "success") {
       const t = setTimeout(() => setPhotoStatus("idle"), 3000);
@@ -168,7 +134,7 @@ export default function TopNavWrapper({ role, email }: { role?: string; email?: 
 
   return (
     <>
-      <TopNav role={role} email={email} quoteBadge={quoteBadge} />
+      <TopNav role={role} email={email} />
 
       {/* ── 작업지시서 알람 모달 ── */}
       {showModal && notifications.length > 0 && (

@@ -7,7 +7,7 @@ import { PinModal } from "@/app/contexts/PinSessionContext";
 import { PRODUCTS } from "@/lib/quoteCalculator";
 
 // ─────────────────────── Types ───────────────────────
-type Tab = "input" | "list" | "sheet" | "signage" | "bdp";
+type Tab = "input" | "list" | "sheet" | "bdp";
 
 type PresetProductRow = {
   id: string;
@@ -283,14 +283,6 @@ export default function QuoteClient() {
   const [sheetSaving, setSheetSaving] = useState(false);
 
 
-  // ─── 제작문의 (사인판) ───
-const [signageList, setSignageList] = useState<any[]>([]);
-const [signageLoading, setSignageLoading] = useState(false);
-const [signageSearch, setSignageSearch] = useState("");
-
-const [sigPage, setSigPage] = useState(1);
-const SIG_PAGE_SIZE = 10;
-
   // ─── 홈페이지(bdp2026) 문의 ───
 const [bdpList, setBdpList] = useState<any[]>([]);
 const [bdpLoading, setBdpLoading] = useState(false);
@@ -350,23 +342,6 @@ const BDP_PAGE_SIZE = 10;
     setSheetList((data ?? []) as QuoteRequestRow[]);
   }
 
-  // ─── 제작문의(사인판) 구글 시트 로드 ───
-async function loadSignageList() {
-    setSignageLoading(true);
-    try {
-      const SHEET_ID = "1bCejl7Fw5Zke7lplp1S2_1aNqOij4jyqPn5cwRdNt-I";
-      const API_KEY  = "AIzaSyCE_cEcRke2p-hw1RvQzJHnFHXR3gpNIAs";
-      const RANGE = "'설문지 응답 시트1'!A2:I";
-      const url = `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${encodeURIComponent(RANGE)}?key=${API_KEY}`;
-      const res  = await fetch(url);
-      const json = await res.json();
-      setSignageList((json.values ?? []).reverse());
-    } catch {
-      setMsg("제작문의 데이터를 불러오지 못했습니다.");
-    } finally {
-      setSignageLoading(false);
-    }
-  }
 
     // ─── 홈페이지(bdp2026) 문의 로드 ───
 // 목록은 signed URL 생성을 기다리지 않고 먼저 화면에 표시하고,
@@ -470,11 +445,7 @@ async function logQuoteActivity(row: {
   useEffect(() => { if (tab === "list") loadQuoteList(); }, [tab, statusFilter, listSearch]);
   useEffect(() => { if (tab === "sheet") loadSheetList(); }, [tab]);
 
-  useEffect(() => {
-    if (tab === "signage") loadSignageList();
-  }, [tab]);
-
-  useEffect(() => {
+   useEffect(() => {
     if (tab === "bdp") loadBdpInquiries();
   }, [tab]);
 
@@ -892,14 +863,10 @@ async function logQuoteActivity(row: {
             { key: "input", label: "📋 견적 입력" },
             { key: "list",  label: "📑 견적 목록" },
             { key: "sheet", label: "📄 전사지 견적" },
-            { key: "signage", label: "🪧 제작문의" },
             { key: "bdp", label: "🌐 홈페이지 문의" },
           ] as { key: Tab; label: string }[]).map(t => (
             <button key={t.key} className={tab === t.key ? btnOn : btn} onClick={() => {
               setTab(t.key);
-              if (t.key === "signage") {
-                localStorage.setItem("signage_last_seen_at", String(Date.now()));
-              }
             }}>
               {t.label}
             </button>
@@ -2154,121 +2121,7 @@ async function logQuoteActivity(row: {
           </div>
         )}
 
-{/* ───────────── 탭 4: 제작문의 ───────────── */}
-{tab === "signage" && (
-  <div className={`${card} p-4`}>
-    <div className="mb-4 flex flex-wrap items-center gap-3">
-      <div className="text-lg font-semibold">🪧 사인판(장식물) 제작문의</div>
-      <div className="relative">
-        <input
-          className={`${inp} max-w-[240px] pr-7`}
-          placeholder="업체명, 담당자 검색..."
-          value={signageSearch}
-          onChange={e => { setSignageSearch(e.target.value); setSigPage(1); }}
-        />
-        {signageSearch && (
-          <button className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs"
-            onClick={() => { setSignageSearch(""); setSigPage(1); }}>✕</button>
-        )}
-      </div>
-      <button className={btn} onClick={loadSignageList}>🔄 새로고침</button>
-      <span className="text-xs text-slate-400 ml-auto">총 {signageList.length}건</span>
-    </div>
 
-    {signageLoading ? (
-      <div className="py-8 text-center text-sm text-slate-400">불러오는 중...</div>
-    ) : (() => {
-      const filtered = signageList.filter(r => {
-        const q = signageSearch.toLowerCase();
-        return !q || (r[1]??'').toLowerCase().includes(q) || (r[2]??'').toLowerCase().includes(q);
-      });
-      const totalPages = Math.max(1, Math.ceil(filtered.length / SIG_PAGE_SIZE));
-      const paginated = filtered.slice((sigPage - 1) * SIG_PAGE_SIZE, sigPage * SIG_PAGE_SIZE);
-
-      return (
-        <>
-        <div className="space-y-3">
-            {paginated.map((r, i) => (
-              <div key={i} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                {/* 헤더: 접수일 + 업체명 + 담당자 + 연락처 */}
-                <div className="mb-3 flex flex-wrap items-center gap-2">
-                  <span className="text-xs text-slate-400 tabular-nums">
-                    {r[0] ? (() => {
-                      const m = r[0].match(/(\d{2,4})\.\s*(\d{1,2})\.\s*(\d{1,2})/);
-                      if (m) {
-                        const year = m[1].length === 2 ? `20${m[1]}` : m[1];
-                        return `${year}-${m[2].padStart(2,"0")}-${m[3].padStart(2,"0")}`;
-                      }
-                      return r[0].slice(0, 10);
-                    })() : "—"}
-                  </span>
-                  <span className="font-bold text-slate-900">{r[1] ?? "—"}</span>
-                  {r[2] && <span className="text-sm text-slate-600">{r[2]}</span>}
-                  {r[3] && <span className="ml-auto text-xs text-slate-500 tabular-nums">{r[3]}</span>}
-                </div>
-                {/* 세부 정보 그리드 */}
-                <div className="mb-3 grid grid-cols-2 gap-x-6 gap-y-1.5 text-sm sm:grid-cols-4">
-                  <div>
-                    <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">모양</div>
-                    <div className="font-medium text-slate-800">{r[4] ?? "—"}</div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">크기</div>
-                    <div className="font-medium text-slate-800">{r[5] ?? "—"}</div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">종류</div>
-                    <div className="font-medium text-slate-800">{r[6] ?? "—"}</div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">수량</div>
-                    <div className="font-medium text-slate-800">{r[7] ?? "—"}</div>
-                  </div>
-                </div>
-                {/* 기타문의 */}
-                {r[8] && (
-                  <div className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700 leading-relaxed">
-                    {r[8]}
-                  </div>
-                )}
-              </div>
-            ))}
-            {paginated.length === 0 && (
-              <div className="py-8 text-center text-sm text-slate-400">검색 결과가 없습니다.</div>
-            )}
-          </div>
-
-          {totalPages > 1 && (
-            <div className="mt-4 flex items-center justify-center gap-1">
-              <button
-                className={`${btn} px-3 py-1.5 text-xs`}
-                disabled={sigPage === 1}
-                onClick={() => setSigPage(p => Math.max(1, p - 1))}>
-                ← 이전
-              </button>
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map(p => (
-                <button key={p}
-                  className={`rounded-xl border px-3 py-1.5 text-xs font-semibold ${sigPage === p ? "border-blue-300 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}
-                  onClick={() => setSigPage(p)}>
-                  {p}
-                </button>
-              ))}
-              <button
-                className={`${btn} px-3 py-1.5 text-xs`}
-                disabled={sigPage === totalPages}
-                onClick={() => setSigPage(p => Math.min(totalPages, p + 1))}>
-                다음 →
-              </button>
-              <span className="ml-2 text-xs text-slate-400">
-                {(sigPage - 1) * SIG_PAGE_SIZE + 1}–{Math.min(sigPage * SIG_PAGE_SIZE, filtered.length)} / {filtered.length}건
-              </span>
-            </div>
-          )}
-        </>
-      );
-    })()}
-  </div>
-)}
 
 {/* ───────────── 탭 5: 홈페이지(bdp2026) 문의 ───────────── */}
 {tab === "bdp" && (
