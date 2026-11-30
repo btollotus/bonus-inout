@@ -4246,7 +4246,9 @@ if (dupCheck && dupCheck.length > 0) {
                             work_order_items: (prev.work_order_items ?? []).map((it) => {
                               const pi2 = prodInputs[it.id];
                               if (!pi2) return it;
-                              return { ...it, defect_qty: pi2.defect_qty ? toInt(pi2.defect_qty) : null };
+                              // 위 저장 루프와 같은 조건(값이 하나라도 있을 때만 DB 저장)일 때만 출고/증정도 갱신 — 연속 수정 시 이전 값 비교가 틀어지지 않도록
+                              const savedRow = !!(pi2.actual_qty || pi2.unit_weight || pi2.expiry_date);
+                              return { ...it, ...(savedRow ? { actual_qty: pi2.actual_qty ? toInt(pi2.actual_qty) : null, gift_qty: pi2.gift_qty ? toInt(pi2.gift_qty) : 0 } : {}), defect_qty: pi2.defect_qty ? toInt(pi2.defect_qty) : null };
                             }),
                           } : prev);
                          // ── 분사/코팅 배합 횟수 변경 시 blend_logs + material_usage_logs 업데이트 ──
