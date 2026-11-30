@@ -61,9 +61,12 @@ type PinModalProps = {
   onSuccess: (employeeId: string, employeeName: string, pin: string) => void; // pin: 확인된 PIN (DB 함수에서 재검증이 필요한 경우에만 사용)
   onCancel: () => void;
   title?: string;
+  // [선택] PIN 확인을 직접 처리할 함수. 성공이면 null, 실패면 화면에 표시할 오류 문구를 반환.
+  // 전달하지 않으면 기존처럼 verify_employee_pin으로 확인한다 (기존 화면 동작 변화 없음).
+  verify?: (employeeId: string, pin: string) => Promise<string | null>;
 };
 
-export function PinModal({ employees, onSuccess, onCancel, title = "본인 확인" }: PinModalProps) {
+export function PinModal({ employees, onSuccess, onCancel, title = "본인 확인", verify }: PinModalProps) {
   const [selectedEmployee, setSelectedEmployee] = useState<{ id: string; name: string; pin: string | null } | null>(null);
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState("");
@@ -87,6 +90,16 @@ export function PinModal({ employees, onSuccess, onCancel, title = "본인 확�
 
   async function verifyPin(pin: string) {
     if (!selectedEmployee) return;
+    if (verify) {
+      const err = await verify(selectedEmployee.id, pin);
+      if (err) {
+        setPinError(err);
+        setPinInput("");
+        return;
+      }
+      onSuccess(selectedEmployee.id, selectedEmployee.name, pin);
+      return;
+    }
     // PIN 비교는 DB 함수(verify_employee_pin)에서 수행 — 브라우저에서 PIN 값을 비교하지 않음
     const { data: result, error } = await supabase.rpc("verify_employee_pin", {
       p_employee_id: selectedEmployee.id,

@@ -212,3 +212,37 @@ export async function POST(req: Request) {
 
   return NextResponse.json({ data: row });
 }
+
+// 열람 허용 직원 목록 (PIN 모달에 표시할 직원 — 이름만, PIN 정보 없음)
+export async function GET() {
+  const supabase = await createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) {
+    return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
+  }
+  const mainAdmin = createSupabaseClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { auth: { persistSession: false, autoRefreshToken: false } }
+  );
+  const { data: roleRow } = await mainAdmin
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (roleRow?.role !== "ADMIN" && roleRow?.role !== "SUBADMIN") {
+    return NextResponse.json({ error: "권한이 없습니다." }, { status: 403 });
+  }
+  const { data, error } = await mainAdmin
+    .from("pii_viewers")
+    .select("employee_id, employees(name, resign_date)");
+  if (error) {
+    console.error("[pii-reveal] pii_viewers 조회 오류:", error.message);
+    return NextResponse.json({ error: "열람 가능 직원 조회 실패" }, { status: 500 });
+  }
+  const viewers = (data ?? [])
+    .map((v: any) => ({ id: v.employee_id as string, name: v.employees?.name as string, resign_date: v.employees?.resign_date as string | null }))
+    .filter((v) => !!v.name && !v.resign_date)
+    .map(({ id, name }) => ({ id, name }));
+  return NextResponse.json({ data: viewers });
+}

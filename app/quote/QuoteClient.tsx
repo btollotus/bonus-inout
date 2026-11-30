@@ -289,6 +289,28 @@ const [bdpLoading, setBdpLoading] = useState(false);
 const [bdpSearch, setBdpSearch] = useState("");
 const [bdpPage, setBdpPage] = useState(1);
 const bdpReqSeq = React.useRef(0);
+// [개인정보] PIN으로 원래 정보를 연 문의 (id → 원래 값). 페이지를 떠나거나 새로고침하면 사라짐.
+const [bdpRevealed, setBdpRevealed] = useState<Record<string, { phone: string | null; contact_name: string | null; memo: string | null }>>({});
+const [bdpRevealTarget, setBdpRevealTarget] = useState<string | null>(null);
+const [piiViewers, setPiiViewers] = useState<{ id: string; name: string; pin: string | null }[]>([]);
+
+async function openBdpReveal(id: string) {
+  let list = piiViewers;
+  if (list.length === 0) {
+    try {
+      const res = await fetch("/api/pii-reveal");
+      const json = await res.json();
+      if (!res.ok) { setMsg(json.error ?? "열람 가능 직원을 불러오지 못했습니다."); return; }
+      list = (json.data ?? []).map((v: any) => ({ id: v.id, name: v.name, pin: "set" }));
+      setPiiViewers(list);
+    } catch {
+      setMsg("열람 가능 직원을 불러오지 못했습니다.");
+      return;
+    }
+  }
+  if (list.length === 0) { setMsg("원래 정보를 볼 수 있는 직원이 지정되어 있지 않습니다."); return; }
+  setBdpRevealTarget(id);
+}
 const BDP_PAGE_SIZE = 10;
 
   // 스타일
@@ -2175,8 +2197,12 @@ async function logQuoteActivity(row: {
                     {r.created_at ? utcToKSTDate(r.created_at) : "—"}
                   </span>
                   <span className="font-bold text-slate-900">{r.company_name ?? "—"}</span>
-                  {r.contact_name && <span className="text-sm text-slate-600">{r.contact_name}</span>}
-                  {r.phone && <span className="ml-auto text-xs text-slate-500 tabular-nums">{r.phone}</span>}
+                  {r.contact_name && <span className="text-sm text-slate-600">{bdpRevealed[r.id]?.contact_name ?? r.contact_name}</span>}
+                  {r.phone && <span className="ml-auto text-xs text-slate-500 tabular-nums">{bdpRevealed[r.id]?.phone ?? r.phone}</span>}
+                  {!bdpRevealed[r.id] && (
+                    <button className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-500 hover:bg-slate-50"
+                      onClick={() => openBdpReveal(r.id)}>🔓 원래 정보 보기</button>
+                  )}
                 </div>
                 <div className="mb-3">
                   <span className={pill}>{formTypeLabel[r.form_type] ?? r.form_type ?? "—"}</span>
@@ -2201,7 +2227,7 @@ async function logQuoteActivity(row: {
                 </div>
                 {r.memo && (
                   <div className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700 leading-relaxed">
-                    {r.memo}
+                    {bdpRevealed[r.id]?.memo ?? r.memo}
                   </div>
                 )}
                 {r.attachment_urls && r.attachment_urls.length > 0 && (
@@ -2377,6 +2403,32 @@ async function logQuoteActivity(row: {
   );
 })()}
      
+
+            {/* 홈페이지 문의 원래 정보 보기 — PIN 확인은 서버(/api/pii-reveal)에서 하고 기록됨 */}
+            {bdpRevealTarget && (
+        <PinModal
+          employees={piiViewers}
+          title="원래 정보 보기 — 본인 확인"
+          verify={async (empId, pin) => {
+            const target = bdpRevealTarget;
+            try {
+              const res = await fetch("/api/pii-reveal", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ source: "bdp_inquiry", target_id: target, employee_id: empId, pin }),
+              });
+              const json = await res.json().catch(() => ({}));
+              if (!res.ok) return json.error ?? "확인에 실패했습니다.";
+              setBdpRevealed(prev => ({ ...prev, [target]: json.data }));
+              return null;
+            } catch {
+              return "확인 중 오류가 발생했습니다. 다시 시도해주세요.";
+            }
+          }}
+          onSuccess={() => setBdpRevealTarget(null)}
+          onCancel={() => setBdpRevealTarget(null)}
+        />
+      )}
 
             {/* PIN 본인 확인 모달 */}
             {pinPending && (
