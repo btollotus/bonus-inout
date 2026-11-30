@@ -307,6 +307,18 @@ function getWoSubType(productName: string | null | undefined): "분사" | "코�
   return null;
 }
 
+// ─── 일반 재고생산 WO: 주문수량 = 출고수량, 증정 0 (2026-11-30 결정) ───
+// 재고생산은 받는 고객이 없어 증정 개념이 없음. 레이즈 중간재·도눔 포장·중간재 식품유형은 제외.
+function isPlainStockWo(wo: { order_type?: string | null; product_name?: string | null; skip_production_check?: boolean | null }, foodType: string | null | undefined): boolean {
+  return wo.order_type === "재고" && getFoodCategory(foodType) !== "중간재" && !getWoSubType(wo.product_name) && !wo.skip_production_check;
+}
+function stockWoQtyPatch(subItems: WoSubItem[] | null | undefined, actualQtyStr: string | null | undefined): { order_qty?: number; gift_qty?: number; sub_items?: WoSubItem[] } {
+  const aq = actualQtyStr ? toInt(actualQtyStr) : 0;
+  const subs = subItems ?? [];
+  if (aq <= 0 || subs.length !== 1) return {};
+  return { order_qty: aq, gift_qty: 0, sub_items: [{ ...subs[0], qty: aq }] };
+}
+
 // ─── 분사/코팅 배합 상수 ───
 const SPRAY_RECIPE: Record<number, {
   구아검: number; 유화제: number; 감자전분: number;
@@ -2058,7 +2070,8 @@ if (dupCheck && dupCheck.length > 0) {
           continue;
         }
         if (!pi || (!pi.actual_qty && !pi.unit_weight && !pi.expiry_date)) continue;
-        const { error: itemErr } = await supabase.from("work_order_items").update({ actual_qty: pi.actual_qty ? toInt(pi.actual_qty) : null, gift_qty: pi.gift_qty ? toInt(pi.gift_qty) : 0, defect_qty: pi.defect_qty ? toInt(pi.defect_qty) : null, unit_weight: pi.unit_weight ? toNum(pi.unit_weight) : null, expiry_date: pi.expiry_date || null }).eq("id", item.id);
+        const stockPatchDone = isPlainStockWo(selectedWo, eFoodType || selectedWo.food_type) ? stockWoQtyPatch(item.sub_items, pi.actual_qty) : {};
+        const { error: itemErr } = await supabase.from("work_order_items").update({ actual_qty: pi.actual_qty ? toInt(pi.actual_qty) : null, gift_qty: pi.gift_qty ? toInt(pi.gift_qty) : 0, defect_qty: pi.defect_qty ? toInt(pi.defect_qty) : null, unit_weight: pi.unit_weight ? toNum(pi.unit_weight) : null, expiry_date: pi.expiry_date || null, ...stockPatchDone }).eq("id", item.id);
         if (itemErr) { setMsg("생산입력 저장 실패: " + itemErr.message); setIsCompleting(false); return; }
       }
       const allItems = selectedWo.work_order_items ?? [];
@@ -3677,7 +3690,7 @@ if (dupCheck && dupCheck.length > 0) {
                                   const nextLots = isSpray && lots.length === 1 ? [{ ...lots[0], qty: String(toInt(val) + toInt(cur.defect_qty)) }] : lots;
                                   const oq = toInt(item.order_qty);
                                   const av = toInt(val);
-                                  const nextGift = val && av > oq ? String(av - oq) : "";
+                                  const nextGift = isPlainStockWo(selectedWo, eFoodType || selectedWo.food_type) ? "" : (val && av > oq ? String(av - oq) : "");
                                   return { ...prev, [item.id]: { ...cur, actual_qty: val, gift_qty: nextGift, transfer_lots: nextLots } };
                                 });
                               }} />
@@ -3960,7 +3973,8 @@ if (dupCheck && dupCheck.length > 0) {
                             if (!pi || (!pi.actual_qty && !pi.unit_weight && !pi.expiry_date)) continue;
                             const oldDefectQty = item.defect_qty ?? 0;
                             const newDefectQty = pi.defect_qty ? toInt(pi.defect_qty) : 0;
-                            const { error } = await supabase.from("work_order_items").update({ actual_qty: pi.actual_qty ? toInt(pi.actual_qty) : null, gift_qty: pi.gift_qty ? toInt(pi.gift_qty) : 0, defect_qty: pi.defect_qty ? toInt(pi.defect_qty) : null, unit_weight: pi.unit_weight ? toNum(pi.unit_weight) : null, expiry_date: pi.expiry_date || null, transfer_lot_id: pi.transfer_lot_id || null, transfer_qty: pi.transfer_qty ? toInt(pi.transfer_qty) : null }).eq("id", item.id);
+                            const stockPatchEdit = isPlainStockWo(selectedWo, eFoodType || selectedWo.food_type) ? stockWoQtyPatch(item.sub_items, pi.actual_qty) : {};
+                            const { error } = await supabase.from("work_order_items").update({ actual_qty: pi.actual_qty ? toInt(pi.actual_qty) : null, gift_qty: pi.gift_qty ? toInt(pi.gift_qty) : 0, defect_qty: pi.defect_qty ? toInt(pi.defect_qty) : null, unit_weight: pi.unit_weight ? toNum(pi.unit_weight) : null, expiry_date: pi.expiry_date || null, transfer_lot_id: pi.transfer_lot_id || null, transfer_qty: pi.transfer_qty ? toInt(pi.transfer_qty) : null, ...stockPatchEdit }).eq("id", item.id);
                             if (error) { showToast("수정 실패: " + error.message, "error"); return; }
 
                             // ── 중간재(코팅-레이즈/분사-레이즈) 완료 후 출고수량 수정 — 재고 로트/PET수불부/원료수불부 동기화 ──
@@ -4248,7 +4262,8 @@ if (dupCheck && dupCheck.length > 0) {
                               if (!pi2) return it;
                               // 위 저장 루프와 같은 조건(값이 하나라도 있을 때만 DB 저장)일 때만 출고/증정도 갱신 — 연속 수정 시 이전 값 비교가 틀어지지 않도록
                               const savedRow = !!(pi2.actual_qty || pi2.unit_weight || pi2.expiry_date);
-                              return { ...it, ...(savedRow ? { actual_qty: pi2.actual_qty ? toInt(pi2.actual_qty) : null, gift_qty: pi2.gift_qty ? toInt(pi2.gift_qty) : 0 } : {}), defect_qty: pi2.defect_qty ? toInt(pi2.defect_qty) : null };
+                              const stockPatchLocal = savedRow && isPlainStockWo(selectedWo, eFoodType || selectedWo.food_type) ? stockWoQtyPatch(it.sub_items, pi2.actual_qty) : {};
+                              return { ...it, ...(savedRow ? { actual_qty: pi2.actual_qty ? toInt(pi2.actual_qty) : null, gift_qty: pi2.gift_qty ? toInt(pi2.gift_qty) : 0 } : {}), defect_qty: pi2.defect_qty ? toInt(pi2.defect_qty) : null, ...stockPatchLocal };
                             }),
                           } : prev);
                          // ── 분사/코팅 배합 횟수 변경 시 blend_logs + material_usage_logs 업데이트 ──
