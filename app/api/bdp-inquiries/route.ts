@@ -25,6 +25,21 @@ export async function GET() {
     return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
   }
 
+  // 1-1) 역할 확인 — ADMIN/SUBADMIN만 허용 (USER 계정 차단)
+  const mainAdmin = createSupabaseClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { auth: { persistSession: false, autoRefreshToken: false } }
+  );
+  const { data: roleRow } = await mainAdmin
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (roleRow?.role !== "ADMIN" && roleRow?.role !== "SUBADMIN") {
+    return NextResponse.json({ error: "권한이 없습니다." }, { status: 403 });
+  }
+
   // 2) bdp2026 프로젝트 접속 정보 확인
   const bdpUrl = process.env.BDP_SUPABASE_URL;
   const bdpServiceKey = process.env.BDP_SUPABASE_SERVICE_ROLE_KEY;
