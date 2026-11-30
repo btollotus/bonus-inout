@@ -4082,8 +4082,10 @@ if (dupCheck && dupCheck.length > 0) {
                                                           }
                                                         }
                             
-                                                        // ── 불량(defect_qty) 변경 시 — 기존 LOT의 IN/DISCARD movements 동기화 ──
-                                                        if (isGeneralCompletedWo && newDefectQty !== oldDefectQty && item.expiry_date) {
+                                                        // ── 불량(defect_qty) 또는 출고수량(actual_qty) 변경 시 — 기존 LOT의 IN/DISCARD movements 동기화 ──
+                                                        const oldActualQtyGen = item.actual_qty ?? 0;
+                                                        const newActualQtyGen = pi.actual_qty ? toInt(pi.actual_qty) : 0;
+                                                        if (isGeneralCompletedWo && (newDefectQty !== oldDefectQty || (newActualQtyGen > 0 && newActualQtyGen !== oldActualQtyGen)) && item.expiry_date) {
                               let syncVariantId: string | null = null;
                               if (item.barcode_no) {
                                 const { data: pbData } = await supabase.from("product_barcodes").select("variant_id").eq("barcode", item.barcode_no).maybeSingle();
