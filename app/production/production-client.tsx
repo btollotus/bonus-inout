@@ -4340,7 +4340,8 @@ if (dupCheck && dupCheck.length > 0) {
                                   const isRealEdit = /리얼|모어/.test(ft);
                                   await supabase.from("material_usage_logs")
                                     .update({
-                                      quantity: totalCompoundGEdit,
+                                      // 리얼/모어는 아래 재계산 블록이 10/11 최종값으로 저장 — 여기서 중간값으로 덮으면 아래 블록이 수정 전 값을 잃음
+                                      ...(isRealEdit ? {} : { quantity: totalCompoundGEdit }),
                                       ...(matDataEdit?.id ? { material_id: matDataEdit.id } : {}),
                                     })
                                     .eq("id", existingLog[0].id);
