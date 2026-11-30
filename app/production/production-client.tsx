@@ -4352,6 +4352,8 @@ if (dupCheck && dupCheck.length > 0) {
                                     const baseNote = (eNote ?? selectedWo.note ?? "").trim();
                                     const newNoteVal = baseNote ? `${baseNote}\n${autoLine}` : autoLine;
                                     await supabase.from("work_orders").update({ note: newNoteVal }).eq("id", selectedWo.id);
+                                    // 화면 상태에도 반영 — 다시 선택하지 않고 연속 수정/취소해도 자동 메모가 덮어써지지 않도록
+                                    setENote(newNoteVal); setSelectedWo((prev) => prev ? { ...prev, note: newNoteVal } : prev);
                                   }
                                 }
                               }
@@ -4411,6 +4413,8 @@ if (dupCheck && dupCheck.length > 0) {
                 const baseNoteEdit2 = (eNote ?? selectedWo.note ?? "").trim();
                 const newNoteVal2 = baseNoteEdit2 ? `${baseNoteEdit2}\n${noteLinesEdit2.join("\n")}` : noteLinesEdit2.join("\n");
                 await supabase.from("work_orders").update({ note: newNoteVal2 }).eq("id", selectedWo.id);
+                // 화면 상태에도 반영 — 다시 선택하지 않고 연속 수정/취소해도 자동 메모가 덮어써지지 않도록
+                setENote(newNoteVal2); setSelectedWo((prev) => prev ? { ...prev, note: newNoteVal2 } : prev);
               }
             }
           }
