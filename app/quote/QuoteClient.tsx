@@ -288,6 +288,7 @@ const [bdpList, setBdpList] = useState<any[]>([]);
 const [bdpLoading, setBdpLoading] = useState(false);
 const [bdpSearch, setBdpSearch] = useState("");
 const [bdpPage, setBdpPage] = useState(1);
+const bdpReqSeq = React.useRef(0);
 const BDP_PAGE_SIZE = 10;
 
   // 스타일
@@ -347,11 +348,15 @@ const BDP_PAGE_SIZE = 10;
 // 목록은 signed URL 생성을 기다리지 않고 먼저 화면에 표시하고,
 // 첨부파일 signed URL은 백그라운드로 별도 요청해 도착하는 대로 병합한다.
 // (최종 표시 결과는 기존과 동일 - 텍스트가 먼저, 첨부파일이 뒤이어 채워지는 순서만 다름)
-async function loadBdpInquiries() {
+// 검색어(q)는 서버에서 검색한다 (담당자명이 가려져 내려오므로 화면에서 검색 불가).
+// 입력 중 여러 요청이 겹칠 때 늦게 도착한 이전 응답이 최신 결과를 덮지 않도록 순번으로 막는다.
+async function loadBdpInquiries(q: string = "") {
+  const seq = ++bdpReqSeq.current;
   setBdpLoading(true);
   try {
-    const res = await fetch("/api/bdp-inquiries");
+    const res = await fetch(q ? `/api/bdp-inquiries?q=${encodeURIComponent(q)}` : "/api/bdp-inquiries");
     const json = await res.json();
+    if (seq !== bdpReqSeq.current) return;
     if (!res.ok) {
       setMsg(json.error ?? "홈페이지 문의 데이터를 불러오지 못했습니다.");
       setBdpList([]);
@@ -373,7 +378,7 @@ async function loadBdpInquiries() {
       })
         .then(r => r.json())
         .then(({ data: urlResults }) => {
-          if (!urlResults) return;
+          if (!urlResults || seq !== bdpReqSeq.current) return;
           const urlMap = new Map(urlResults.map((u: any) => [u.id, u.attachment_urls]));
           setBdpList(prev => prev.map((r: any) =>
             urlMap.has(r.id) ? { ...r, attachment_urls: urlMap.get(r.id) } : r
@@ -446,8 +451,11 @@ async function logQuoteActivity(row: {
   useEffect(() => { if (tab === "sheet") loadSheetList(); }, [tab]);
 
    useEffect(() => {
-    if (tab === "bdp") loadBdpInquiries();
-  }, [tab]);
+    if (tab !== "bdp") return;
+    const term = bdpSearch.trim();
+    const t = setTimeout(() => loadBdpInquiries(term), term ? 300 : 0);
+    return () => clearTimeout(t);
+  }, [tab, bdpSearch]);
 
   // ─── 계산 (API 호출) — 품목별로 inline 처리 ───
   // (각 품목의 계산 버튼에서 직접 fetch 호출)
@@ -2140,7 +2148,7 @@ async function logQuoteActivity(row: {
             onClick={() => { setBdpSearch(""); setBdpPage(1); }}>✕</button>
         )}
       </div>
-      <button className={btn} onClick={loadBdpInquiries}>🔄 새로고침</button>
+      <button className={btn} onClick={() => loadBdpInquiries(bdpSearch.trim())}>🔄 새로고침</button>
       <span className="text-xs text-slate-400 ml-auto">총 {bdpList.length}건</span>
     </div>
 
@@ -2152,12 +2160,8 @@ async function logQuoteActivity(row: {
         TRANSFER_SHEET: "전사지",
         OTHER: "기타 문의",
       };
-      const filtered = bdpList.filter((r: any) => {
-        const q = bdpSearch.toLowerCase();
-        return !q
-          || (r.company_name ?? '').toLowerCase().includes(q)
-          || (r.contact_name ?? '').toLowerCase().includes(q);
-      });
+      // 검색은 서버에서 처리됨 (loadBdpInquiries(q)) — 받은 목록을 그대로 사용
+      const filtered = bdpList;
       const totalPages = Math.max(1, Math.ceil(filtered.length / BDP_PAGE_SIZE));
       const paginated = filtered.slice((bdpPage - 1) * BDP_PAGE_SIZE, bdpPage * BDP_PAGE_SIZE);
 

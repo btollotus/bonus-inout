@@ -10,7 +10,28 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 // bonus-inout 로그인 사용자에게만 서버사이드에서 조회해주는 라우트.
 // 두 프로젝트는 완전히 별개 Supabase 프로젝트이므로 service_role 키로
 // 우회 조회한다 (bdp2026 쪽 RLS는 authenticated만 SELECT 허용).
-export async function GET() {
+// [개인정보] 화면으로 내려보내기 전에 서버에서 가린다 (브라우저에는 원래 값이 전달되지 않음)
+// 원래 값은 PIN 확인을 거친 별도 열람 라우트에서만 제공한다.
+function maskPhone(v: string | null): string | null {
+  if (!v) return v;
+  const digits = v.replace(/\D/g, "");
+  if (digits.length < 8) return "****";
+  const prefix = digits.startsWith("02") ? "02" : digits.slice(0, 3);
+  return `${prefix}-****-${digits.slice(-4)}`;
+}
+function maskName(v: string | null): string | null {
+  if (!v) return v;
+  const s = v.trim();
+  if (s.length <= 1) return "*";
+  if (s.length === 2) return s[0] + "*";
+  return s[0] + "*".repeat(s.length - 2) + s[s.length - 1];
+}
+function maskPhonesInText(v: string | null): string | null {
+  if (!v) return v;
+  return v.replace(/(0\d{1,2})[-. ]?(\d{3,4})[-. ]?(\d{4})/g, "$1-****-$3");
+}
+
+export async function GET(req: Request) {
   // [진단용] 구간별 소요시간 측정 시작 - 응답 데이터/로직에는 영향 없음
   const t0 = Date.now();
 
@@ -63,13 +84,19 @@ export async function GET() {
     // [진단용] DB 쿼리 구간 소요시간 측정 시작
     const t1 = Date.now();
 
-    const { data, error: bdpError } = await bdpAdmin
+    // 검색어(q)가 있으면 업체명·담당자명을 서버에서 검색 (담당자명은 화면에 가려져 내려가므로)
+    const q = (new URL(req.url).searchParams.get("q") ?? "").trim().replace(/[%,()]/g, "");
+
+    let query = bdpAdmin
       .from("public_inquiries")
       .select(
         "id,form_type,company_name,contact_name,phone,shape,color_type,size_text,sheet_count,sheet_color,quantity,memo,attachment_paths,created_at"
       )
       .order("created_at", { ascending: false })
       .limit(200);
+    if (q) query = query.or(`company_name.ilike.%${q}%,contact_name.ilike.%${q}%`);
+
+    const { data, error: bdpError } = await query;
   
     // [진단용] 쿼리 소요시간 + 콘솔 로그(Vercel 함수 로그에서 확인 가능) + Server-Timing 헤더(Network 탭 Timing에서 확인 가능)
     const queryMs = Date.now() - t1;
@@ -80,5 +107,12 @@ export async function GET() {
       return NextResponse.json({ error: bdpError.message }, { status: 500, headers: { "Server-Timing": serverTiming } });
     }
   
-    return NextResponse.json({ data: data ?? [] }, { headers: { "Server-Timing": serverTiming } });
+    const masked = (data ?? []).map((r: any) => ({
+      ...r,
+      phone: maskPhone(r.phone),
+      contact_name: maskName(r.contact_name),
+      memo: maskPhonesInText(r.memo),
+    }));
+
+    return NextResponse.json({ data: masked }, { headers: { "Server-Timing": serverTiming } });
   }
