@@ -2676,6 +2676,7 @@ function HumidPrintModal({ logDate, onClose }: { logDate: string; onClose: () =>
         table{border-collapse:collapse;width:100%;page-break-inside:avoid;}
         th,td{border:0.5px solid #aaa;padding:2px 4px;text-align:center;font-size:7pt;}
         .th{background:#f0f4f8;font-weight:bold;}
+        .humid-print-page{width:auto !important;min-height:0 !important;padding:0 !important;margin:0 !important;box-shadow:none !important;}
         .print-page-break{page-break-after:always !important;}
       </style>
     </head><body>${content.innerHTML}</body></html>`);
@@ -2697,6 +2698,20 @@ function HumidPrintModal({ logDate, onClose }: { logDate: string; onClose: () =>
   }
   if (chunk.length > 0) chunks.push(chunk);
 
+  // 데이터가 있는 주만 남긴 뒤, 한 장에 3주씩 묶음
+  const WEEKS_PER_PAGE = 3;
+  const dataChunks = chunks.filter((weekDates) =>
+    weekDates.some((d) =>
+      HUMID_ROOMS.some((room) =>
+        printData[`${d}-${room}`]?.AM != null || printData[`${d}-${room}`]?.PM != null
+      )
+    )
+  );
+  const pages: string[][][] = [];
+  for (let i = 0; i < dataChunks.length; i += WEEKS_PER_PAGE) {
+    pages.push(dataChunks.slice(i, i + WEEKS_PER_PAGE));
+  }
+
   return (
     <div className="fixed inset-0 z-[100] flex flex-col bg-slate-100">
       <div className="flex items-center justify-between gap-3 bg-slate-800 px-5 py-3">
@@ -2714,15 +2729,13 @@ function HumidPrintModal({ logDate, onClose }: { logDate: string; onClose: () =>
       <div className="flex-1 overflow-auto p-6 flex flex-col items-center gap-6">
         {loading ? <div className="text-center text-sm text-slate-400 py-12">불러오는 중...</div> : (
           <div id="humidity-print-content">
-           {chunks.map((weekDates, pageIdx) => {
-              // 이 주에 실제 데이터가 하나라도 있는지 확인
-              const hasData = weekDates.some((d) =>
-                HUMID_ROOMS.some((room) =>
-                  printData[`${d}-${room}`]?.AM != null || printData[`${d}-${room}`]?.PM != null
-                )
-              );
-              if (!hasData) return null;
-
+           {pages.map((pageWeeks, pageIdx) => (
+                <div key={pageIdx} className={pageIdx < pages.length - 1 ? "humid-print-page print-page-break" : "humid-print-page"}
+                  style={{ background: "#fff", width: "297mm", minHeight: "210mm", padding: "8mm 10mm", boxShadow: "0 4px 24px rgba(0,0,0,0.10)", marginBottom: "16px" }}>
+                  <div style={{ textAlign: "center", fontSize: "14pt", fontWeight: "bold", letterSpacing: "4px", marginBottom: "4px", paddingBottom: "4px", borderBottom: "1.5px solid #111" }}>
+                    중요지점 온·습도 관리일지
+                  </div>
+                  {pageWeeks.map((weekDates) => {
               const weekNotes = weekDates.flatMap((d) =>
                 HUMID_ROOMS.flatMap((room) => {
                   const an = printData[`${d}-${room}`]?.AM?.note;
@@ -2732,11 +2745,7 @@ function HumidPrintModal({ logDate, onClose }: { logDate: string; onClose: () =>
               ).join(" | ");
 
               return (
-                <div key={pageIdx} className={pageIdx < chunks.length - 1 ? "print-page-break" : ""}
-                  style={{ background: "#fff", width: "297mm", minHeight: "210mm", padding: "8mm 10mm", boxShadow: "0 4px 24px rgba(0,0,0,0.10)", marginBottom: "16px" }}>
-                  <div style={{ textAlign: "center", fontSize: "14pt", fontWeight: "bold", letterSpacing: "4px", marginBottom: "4px", paddingBottom: "4px", borderBottom: "1.5px solid #111" }}>
-                    중요지점 온·습도 관리일지
-                  </div>
+                <div key={weekDates[0]} style={{ marginBottom: "10px", pageBreakInside: "avoid" }}>
                   <div style={{ fontSize: "7.5pt", color: "#555", marginBottom: "6px", display: "flex", gap: "16px" }}>
                     <span>※ 이상 발생시 즉시 조치 후 보고</span>
                     <span>점검기간: {weekDates[0].slice(5).replace("-", "/")} ({getHumidDayLabel(weekDates[0])}) ~ {weekDates[weekDates.length - 1].slice(5).replace("-", "/")} ({getHumidDayLabel(weekDates[weekDates.length - 1])})</span>
@@ -2814,7 +2823,9 @@ function HumidPrintModal({ logDate, onClose }: { logDate: string; onClose: () =>
                   </div>
                 </div>
               );
-            })}
+                  })}
+                </div>
+            ))}
           </div>
         )}
       </div>
