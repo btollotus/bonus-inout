@@ -2596,6 +2596,31 @@ if (woSubNameVal) {
         }
 
         if (stockErrors.length > 0) stockWarningMsg = "⚠️ 수정은 저장됐으나 재고 차감 오류: " + stockErrors.join(" / ");
+
+        // ── 2026-12-02 추가: 이번 수정에서 재고 lot을 선택한 품목에 기존 "재고부족 임시출고" 기록이 남아 있으면 경고만 표시 ──
+        // (임시 lot 출고 + 이번 lot 출고 = 재고 이중 차감, 임시 WO 잔존 — WO-20261201-0006 사례). 자동 삭제는 하지 않음(조회만)
+        {
+          const tempLeftWarnings: string[] = [];
+          for (const cl of cleanLines) {
+            if (isSpecialItem(cl.name) || isNoWoItem(cl.name)) continue;
+            if ((cl.stock_out_lots ?? []).length === 0) continue;
+            const { data: leftTempMov } = await supabase.from("movements").select("lot_id")
+              .eq("note", `재고부족 임시출고 - ${editRow.rawId} - ${cl.name}`).limit(1).maybeSingle();
+            if (!leftTempMov) continue;
+            const { data: leftLot } = await supabase.from("lots").select("work_order_id").eq("id", (leftTempMov as any).lot_id).maybeSingle();
+            const leftWoId = (leftLot as any)?.work_order_id ?? null;
+            let leftWoNo = "";
+            if (leftWoId) {
+              const { data: leftWo } = await supabase.from("work_orders").select("work_order_no").eq("id", leftWoId).maybeSingle();
+              leftWoNo = (leftWo as any)?.work_order_no ?? "";
+            }
+            tempLeftWarnings.push(`"${cl.name}" 재고부족 임시출고 기록${leftWoNo ? `과 임시 작업지시서(${leftWoNo})` : ""}가 남아 있어 재고가 이중 차감됐을 수 있습니다(관리자 확인 필요)`);
+          }
+          if (tempLeftWarnings.length > 0) {
+            const tempLeftMsg = "⚠️ " + tempLeftWarnings.join(" / ");
+            stockWarningMsg = stockWarningMsg ? `${stockWarningMsg} / ${tempLeftMsg}` : tempLeftMsg;
+          }
+        }
       }
     } else {
       const amount = Number((eAmountStr || "0").replaceAll(",", ""));
