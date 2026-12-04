@@ -58,6 +58,31 @@ export async function GET(req: NextRequest) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
 
+  // 스냅샷 모드: 인쇄/카톡 공유 시점에 저장된 화면 HTML을 그대로 반환 (없으면 아래 기존 로직)
+  const snapshotId = req.nextUrl.searchParams.get("snapshot");
+  if (snapshotId) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(snapshotId)) {
+      return new NextResponse("snapshot 형식 오류", { status: 400 });
+    }
+    const supabaseSnap = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.SUPABASE_SERVICE_ROLE_KEY!
+    );
+    const { data: snap, error: snapError } = await supabaseSnap
+      .from("quote_pdf_snapshots")
+      .select("html")
+      .eq("id", snapshotId)
+      .maybeSingle();
+    if (snapError) {
+      console.error("quote-pdf snapshot select error:", snapError);
+      return new NextResponse("스냅샷 조회 오류", { status: 500 });
+    }
+    if (!snap) return new NextResponse("스냅샷 없음", { status: 404 });
+    return new NextResponse(snap.html, {
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    });
+  }
+
   const id = req.nextUrl.searchParams.get("id");
   // 거래명세서 여부 + 거래일 (없거나 형식 불일치 시 기존 견적서와 동일)
   const isStatement = req.nextUrl.searchParams.get("doc") === "statement";

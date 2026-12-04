@@ -1,6 +1,7 @@
 // app/api/trigger-quote-pdf/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { requireLogin } from "@/lib/auth/require-login";
+import { createClient } from "@supabase/supabase-js";
 
 export async function POST(req: NextRequest) {
   // ✅ 로그인한 사용자만 허용 (GitHub Actions 실행)
@@ -25,6 +26,25 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "GitHub 환경변수 누락" }, { status: 500 });
     }
 
+    // 화면 HTML 스냅샷 저장 (html이 있을 때만 — 없으면 기존 동작 그대로)
+    let snapshotId = "";
+    if (typeof body.html === "string" && body.html.length > 0) {
+      const supabaseAdmin = createClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.SUPABASE_SERVICE_ROLE_KEY!
+      );
+      const { data: snap, error: snapError } = await supabaseAdmin
+        .from("quote_pdf_snapshots")
+        .insert({ quote_request_id: String(quoteRequestId), file_name: fileName, html: body.html })
+        .select("id")
+        .single();
+      if (snapError || !snap) {
+        console.error("trigger-quote-pdf snapshot insert error:", snapError);
+        return NextResponse.json({ error: "스냅샷 저장 실패", detail: snapError?.message ?? "no row" }, { status: 500 });
+      }
+      snapshotId = String(snap.id);
+    }
+
     const response = await fetch(
       `https://api.github.com/repos/${owner}/${repo}/actions/workflows/quote-pdf-to-drive.yml/dispatches`,
       {
@@ -41,6 +61,7 @@ export async function POST(req: NextRequest) {
             quote_request_id: String(quoteRequestId),
             file_name: fileName,
             ...(isStatement ? { doc_type: "statement", trade_date: tradeDate } : {}),
+            ...(snapshotId ? { snapshot_id: snapshotId } : {}),
           },
         }),
       }

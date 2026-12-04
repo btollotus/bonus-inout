@@ -293,13 +293,16 @@ export default function QuotePrintModal({ onClose, quoteData }: QuotePrintProps)
       setSaving(true);
       setSaveMsg("📤 구글 드라이브 저장 중...");
       try {
+        const fileName = makeFileName();
+        const html = buildSnapshotHtml(fileName);
         const res = await fetch("/api/trigger-quote-pdf", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             quoteRequestId,
-            fileName: makeFileName(),
+            fileName,
             ...(isStatement ? { docType: "statement", tradeDate } : {}),
+            ...(html ? { html } : {}),
           }),
         });
         if (res.ok) {
@@ -343,6 +346,29 @@ table { border-collapse: collapse; width: 100%; }
     }, 400);
   }
 
+  // ── 드라이브 PDF용 스냅샷 HTML (doPrint 팝업과 동일 구조, 화면 DOM은 건드리지 않음) ──
+  // - 이미지 상대경로 → 절대경로 (Actions 러너는 file://로 열기 때문)
+  // - 폰트: 러너에는 맑은고딕이 없어 NanumGothic 추가
+  function buildSnapshotHtml(fileName: string): string | null {
+    const content = printRef.current;
+    if (!content) return null;
+    const clone = content.cloneNode(true) as HTMLElement;
+    clone.querySelectorAll("img").forEach(img => {
+      const src = img.getAttribute("src");
+      if (src) img.setAttribute("src", new URL(src, window.location.origin).href);
+    });
+    return `<!DOCTYPE html><html><head>
+<meta charset="utf-8">
+<title>${fileName}</title>
+<style>
+@page { size: A4 portrait; margin: 15mm 15mm 12mm 15mm; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Malgun Gothic','맑은 고딕','NanumGothic',sans-serif; font-size: 11pt; color: #111; background: #fff; }
+table { border-collapse: collapse; width: 100%; }
+</style>
+</head><body>${clone.innerHTML}</body></html>`;
+  }
+
     // ── 카톡 공유용 이미지 생성 (doPrint와 동일하게 printRef.innerHTML 사용) ──
   async function buildShareImage(fileName: string): Promise<File> {
     const content = printRef.current;
@@ -368,6 +394,7 @@ table { border-collapse: collapse; width: 100%; }
     sharingRef.current = true;
     setSharing(true);
     const fileName = makeFileName();
+    const snapshotHtml = buildSnapshotHtml(fileName);  // 공유 이미지와 같은 시점의 화면 (드라이브 보관용)
     let shared = false;
     try {
       // 1회차 클릭에서 공유 권한 만료로 실패한 경우, 만들어둔 이미지를 재사용
@@ -412,7 +439,7 @@ table { border-collapse: collapse; width: 100%; }
         const res = await fetch("/api/trigger-quote-pdf", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ quoteRequestId, fileName, ...(isStatement ? { docType: "statement", tradeDate } : {}) }),
+          body: JSON.stringify({ quoteRequestId, fileName, ...(isStatement ? { docType: "statement", tradeDate } : {}), ...(snapshotHtml ? { html: snapshotHtml } : {}) }),
         });
         setSaveMsg(res.ok ? "✅ 카톡 공유 + 드라이브 저장 요청 완료 (1~2분 소요)" : "⚠️ 드라이브 저장 실패 (카톡 공유는 완료)");
       } catch {

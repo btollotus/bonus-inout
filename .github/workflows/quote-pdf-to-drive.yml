@@ -20,6 +20,11 @@ on:
         required: false
         default: ""
         type: string
+      snapshot_id:
+        description: "화면 HTML 스냅샷 ID (있으면 스냅샷으로 PDF 생성)"
+        required: false
+        default: ""
+        type: string
 jobs:
   upload:
     runs-on: ubuntu-24.04
@@ -93,6 +98,7 @@ jobs:
         env:
           DOC_TYPE: ${{ github.event.inputs.doc_type }}
           TRADE_DATE: ${{ github.event.inputs.trade_date }}
+          SNAPSHOT_ID: ${{ github.event.inputs.snapshot_id }}
         run: |
           QUOTE_ID="${{ github.event.inputs.quote_request_id }}"
           FILE_NAME="${{ github.event.inputs.file_name }}"
@@ -104,6 +110,16 @@ jobs:
               URL="${URL}&date=${TRADE_DATE}"
             fi
           fi
+          # 화면 스냅샷이 있으면 스냅샷 HTML 사용 (값이 없으면 위 기존 URL 그대로)
+          if [ -n "$SNAPSHOT_ID" ]; then
+            if [[ "$SNAPSHOT_ID" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
+              URL="https://bonus-inout.vercel.app/api/quote-pdf?snapshot=${SNAPSHOT_ID}"
+            else
+              echo "ERROR: invalid snapshot_id format: $SNAPSHOT_ID"
+              exit 1
+            fi
+          fi
+          echo "PDF source URL: $URL"
           HTML_FILE="${FILE_NAME}.html"
           PDF_FILE="${FILE_NAME}.pdf"
 
