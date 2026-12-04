@@ -9,6 +9,9 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const { quoteRequestId, fileName } = body;
+    // 거래명세서 여부 + 거래일 (형식이 맞을 때만 인정, 그 외는 기존 견적서 그대로)
+    const isStatement = body.docType === "statement";
+    const tradeDate = typeof body.tradeDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.tradeDate) ? body.tradeDate : "";
 
     if (!quoteRequestId || !fileName) {
       return NextResponse.json({ error: "quoteRequestId, fileName 필수" }, { status: 400 });
@@ -37,6 +40,7 @@ export async function POST(req: NextRequest) {
           inputs: {
             quote_request_id: String(quoteRequestId),
             file_name: fileName,
+            ...(isStatement ? { doc_type: "statement", trade_date: tradeDate } : {}),
           },
         }),
       }

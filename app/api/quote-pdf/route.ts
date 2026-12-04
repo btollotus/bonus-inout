@@ -59,6 +59,9 @@ export async function GET(req: NextRequest) {
   }
 
   const id = req.nextUrl.searchParams.get("id");
+  // 거래명세서 여부 + 거래일 (없거나 형식 불일치 시 기존 견적서와 동일)
+  const isStatement = req.nextUrl.searchParams.get("doc") === "statement";
+  const tradeDateParam = req.nextUrl.searchParams.get("date") ?? "";
   if (!id) return new NextResponse("id 필수", { status: 400 });
 
   const supabase = createClient(
@@ -126,6 +129,7 @@ export async function GET(req: NextRequest) {
     const quoteDate = qr.created_at
     ? new Date(qr.created_at).toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" })
     : "";
+  const docDate = isStatement && /^\d{4}-\d{2}-\d{2}$/.test(tradeDateParam) ? tradeDateParam : quoteDate;
 
   const cb = "border:1px solid #999;padding:4px 6px;font-size:11pt;";
   const ch = cb + "background:#f0f0f0;text-align:center;font-weight:bold;";
@@ -178,17 +182,17 @@ table { border-collapse: collapse; width: 100%; }
 </div>
 
 <!-- 제목 -->
-<div style="text-align:center;font-size:22pt;font-weight:bold;letter-spacing:8px;margin:8px 0 12px;">견 적 서</div>
+<div style="text-align:center;font-size:22pt;font-weight:bold;letter-spacing:8px;margin:8px 0 12px;">${isStatement ? "거 래 명 세 서" : "견 적 서"}</div>
 
 <!-- 견적일 + 발신자 -->
 <table style="margin-bottom:8px;">
   <tbody>
     <tr>
       <td style="border:none;vertical-align:top;width:44%;padding-right:10px;">
-        <div style="font-size:13pt;margin-bottom:4px;">견적일 : ${formatDateKorean(quoteDate)}</div>
+        <div style="font-size:13pt;margin-bottom:4px;">${isStatement ? "거래일" : "견적일"} : ${formatDateKorean(docDate)}</div>
         <div style="font-size:${nameFontSize};margin-bottom:4px;">업체명 : <strong>${customerName}</strong> &nbsp; 귀중</div>
-        <div style="font-size:13pt;color:#555;margin-bottom:4px;">아래와 같이 견적합니다.</div>
-        <div style="font-size:11pt;color:#c00;">※ 주문제작은 선결제 후 진행됩니다.</div>
+        <div style="font-size:13pt;color:#555;margin-bottom:4px;">${isStatement ? "아래와 같이 거래합니다." : "아래와 같이 견적합니다."}</div>
+        ${isStatement ? "" : `<div style="font-size:11pt;color:#c00;">※ 주문제작은 선결제 후 진행됩니다.</div>`}
       </td>
       <td style="border:none;vertical-align:top;width:56%;">
         <table style="font-size:11pt;">

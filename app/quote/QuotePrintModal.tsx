@@ -289,8 +289,7 @@ export default function QuotePrintModal({ onClose, quoteData }: QuotePrintProps)
     doPrint();  // 브라우저 인쇄 즉시 실행
 
     // 드라이브 업로드 (quoteRequestId가 있을 때만)
-    // 거래명세서는 2단계(드라이브 거래명세서 저장) 적용 전까지 드라이브 저장 제외
-    if (quoteRequestId && !isStatement) {
+    if (quoteRequestId) {
       setSaving(true);
       setSaveMsg("📤 구글 드라이브 저장 중...");
       try {
@@ -300,6 +299,7 @@ export default function QuotePrintModal({ onClose, quoteData }: QuotePrintProps)
           body: JSON.stringify({
             quoteRequestId,
             fileName: makeFileName(),
+            ...(isStatement ? { docType: "statement", tradeDate } : {}),
           }),
         });
         if (res.ok) {
@@ -406,13 +406,13 @@ table { border-collapse: collapse; width: 100%; }
     }
 
     // 공유 성공 시에만 드라이브 PDF 저장 (handlePrintAndSave와 동일한 API/파일명)
-    if (shared && quoteRequestId && !isStatement) {
+    if (shared && quoteRequestId) {
       setSaveMsg("📤 구글 드라이브 저장 중...");
       try {
         const res = await fetch("/api/trigger-quote-pdf", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ quoteRequestId, fileName }),
+          body: JSON.stringify({ quoteRequestId, fileName, ...(isStatement ? { docType: "statement", tradeDate } : {}) }),
         });
         setSaveMsg(res.ok ? "✅ 카톡 공유 + 드라이브 저장 요청 완료 (1~2분 소요)" : "⚠️ 드라이브 저장 실패 (카톡 공유는 완료)");
       } catch {
