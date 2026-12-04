@@ -92,6 +92,12 @@ function formatDateKorean(ymd: string): string {
   return `${y}년 ${parseInt(m)}월 ${parseInt(d)}일 ${dow}요일`;
 }
 
+// 오늘 날짜 (KST, YYYY-MM-DD) — 거래명세서 거래일 기본값
+const todayKST = () => {
+  const d = new Date(new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul" }));
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+};
+
 // ─────────────────────── Component ───────────────────────
 export default function QuotePrintModal({ onClose, quoteData }: QuotePrintProps) {
   const printRef = useRef<HTMLDivElement>(null);
@@ -100,8 +106,14 @@ export default function QuotePrintModal({ onClose, quoteData }: QuotePrintProps)
   const [sharing, setSharing] = React.useState(false);
   const sharingRef = useRef(false);
   const shareFileRef = useRef<File | null>(null);
+  // ── 문서 종류 (기본값 견적서) / 거래명세서 거래일 ──
+  const [docType, setDocType] = React.useState<"quote" | "statement">("quote");
+  const [tradeDate, setTradeDate] = React.useState<string>(todayKST());
 
   const { customerName, quoteDate, inputMode, items, memo, iceboxPrice, iceboxQty, deliveryPrice, deliveryQty, iceboxItems, deliveryItems, quoteRequestId } = quoteData;
+  const isStatement = docType === "statement";
+  const docDate = isStatement ? tradeDate : quoteDate;      // 견적서: 기존 quoteDate 그대로
+  const docLabel = isStatement ? "거래명세서" : "견적서";
 
   // ── 식품유형 (첫 품목 기준) ──
   const firstItem = items[0];
@@ -249,27 +261,27 @@ export default function QuotePrintModal({ onClose, quoteData }: QuotePrintProps)
 
   // ── 파일명 생성 ──
   function makeFileName(): string {
-    const today = quoteDate.replace(/-/g, "");
+    const today = docDate.replace(/-/g, "");
     const safe = (s: string) => s.replace(/[\\/:*?"<>|×x]/g, "x").replace(/\s+/g, "_").slice(0, 20);
     const first = items[0];
-    if (!first) return `${today}-${safe(customerName)}-견적서`;
+    if (!first) return `${today}-${safe(customerName)}-${docLabel}`;
     // 전사지 전용 파일명
     if (first.productType === "전사지") {
       const qty = first.quantity ? `${first.quantity}장` : "";
-      return [today, safe(customerName), "전사지", qty, "견적서"].filter(Boolean).join("-");
+      return [today, safe(customerName), "전사지", qty, docLabel].filter(Boolean).join("-");
     }
     // 도눔 박스(4구/5구/9구) 전용 파일명 — 예) 20261102-업체-도눔5구-주문제작+인쇄-50박스-견적서
     const firstBox = first.productType.match(/^도눔\s?([459])구\s?(기성|주문)/);
     if (firstBox) {
       const boxKind = firstBox[2] === "기성" ? "기성" : first.productType.includes("인쇄") ? "주문제작+인쇄" : "주문제작";
       const boxQty = first.quantity ? `${first.quantity}박스` : "";
-      return [today, safe(customerName), `도눔${firstBox[1]}구`, boxKind, boxQty, "견적서"].filter(Boolean).join("-");
+      return [today, safe(customerName), `도눔${firstBox[1]}구`, boxKind, boxQty, docLabel].filter(Boolean).join("-");
     }
     const isDoneumFirst = first.productType.includes("도눔");
     const colorLabel = (isDoneumFirst ? "도눔-" : "") + (first.isRaise ? "컬러인쇄" : first.colorType === "dark" ? "다크" : "화이트");
     const sizeStr = first.widthMm && first.heightMm ? `${first.widthMm}x${first.heightMm}mm` : "";
     const qty = first.quantity ? `${first.quantity}개` : "";
-    return [today, safe(customerName), colorLabel, sizeStr, qty, "견적서"].filter(Boolean).join("-");
+    return [today, safe(customerName), colorLabel, sizeStr, qty, docLabel].filter(Boolean).join("-");
   }
 
   // ── 인쇄 + 드라이브 저장 ──
@@ -277,7 +289,8 @@ export default function QuotePrintModal({ onClose, quoteData }: QuotePrintProps)
     doPrint();  // 브라우저 인쇄 즉시 실행
 
     // 드라이브 업로드 (quoteRequestId가 있을 때만)
-    if (quoteRequestId) {
+    // 거래명세서는 2단계(드라이브 거래명세서 저장) 적용 전까지 드라이브 저장 제외
+    if (quoteRequestId && !isStatement) {
       setSaving(true);
       setSaveMsg("📤 구글 드라이브 저장 중...");
       try {
@@ -393,7 +406,7 @@ table { border-collapse: collapse; width: 100%; }
     }
 
     // 공유 성공 시에만 드라이브 PDF 저장 (handlePrintAndSave와 동일한 API/파일명)
-    if (shared && quoteRequestId) {
+    if (shared && quoteRequestId && !isStatement) {
       setSaveMsg("📤 구글 드라이브 저장 중...");
       try {
         const res = await fetch("/api/trigger-quote-pdf", {
@@ -421,7 +434,26 @@ table { border-collapse: collapse; width: 100%; }
       {/* 상단 버튼 */}
       <div className="flex items-center justify-between bg-slate-800 px-5 py-3 text-white">
         <div className="flex items-center gap-3">
-          <div className="font-semibold">견적서 미리보기</div>
+          <div className="font-semibold">{docLabel} 미리보기</div>
+          {/* 문서 종류 전환 */}
+          <div className="flex overflow-hidden rounded-lg border border-slate-500 text-xs">
+            {(["quote", "statement"] as const).map(t => (
+              <button key={t} type="button"
+                onClick={() => { setDocType(t); shareFileRef.current = null; }}
+                className={`px-3 py-1 ${docType === t ? "bg-white font-bold text-slate-900" : "text-slate-200 hover:bg-slate-700"}`}>
+                {t === "quote" ? "견적서" : "거래명세서"}
+              </button>
+            ))}
+          </div>
+          {/* 거래일 (거래명세서일 때만) */}
+          {isStatement && (
+            <label className="flex items-center gap-1 text-xs">
+              거래일
+              <input type="date" value={tradeDate}
+                onChange={e => { if (e.target.value) { setTradeDate(e.target.value); shareFileRef.current = null; } }}
+                className="rounded border border-slate-500 bg-slate-700 px-2 py-0.5 text-white" />
+            </label>
+          )}
           {saveMsg && (
             <span className={`text-xs px-3 py-1 rounded-full ${saveMsg.startsWith("✅") ? "bg-green-700 text-green-100" : saveMsg.startsWith("📤") ? "bg-blue-700 text-blue-100" : "bg-amber-700 text-amber-100"}`}>
               {saveMsg}
@@ -457,7 +489,7 @@ table { border-collapse: collapse; width: 100%; }
 
             {/* 제목 */}
             <div style={{ textAlign: "center", fontSize: 22, fontWeight: "bold", letterSpacing: 8, margin: "8px 0 12px" }}>
-              견 적 서
+              {isStatement ? "거 래 명 세 서" : "견 적 서"}
             </div>
 
             {/* 견적일 + 발신자 */}
@@ -465,12 +497,14 @@ table { border-collapse: collapse; width: 100%; }
               <tbody>
                 <tr>
                   <td style={{ border: "none", verticalAlign: "top", width: "44%", paddingRight: 10 }}>
-                    <div style={{ fontSize: 13.5, marginBottom: 4 }}>견적일 : {formatDateKorean(quoteDate)}</div>
+                    <div style={{ fontSize: 13.5, marginBottom: 4 }}>{isStatement ? "거래일" : "견적일"} : {formatDateKorean(docDate)}</div>
                     <div style={{ fontSize: customerName.length > 15 ? 12 : 15, marginBottom: 4 }}>
                       업체명 : <strong>{customerName}</strong> &nbsp; 귀중
                     </div>
-                    <div style={{ fontSize: 13.5, color: "#555", marginBottom: 4 }}>아래와 같이 견적합니다.</div>
-                    <div style={{ fontSize: 12, color: "#c00" }}>※ 주문제작은 선결제 후 진행됩니다.</div>
+                    <div style={{ fontSize: 13.5, color: "#555", marginBottom: 4 }}>{isStatement ? "아래와 같이 거래합니다." : "아래와 같이 견적합니다."}</div>
+                    {!isStatement && (
+                      <div style={{ fontSize: 12, color: "#c00" }}>※ 주문제작은 선결제 후 진행됩니다.</div>
+                    )}
                   </td>
                   <td style={{ border: "none", verticalAlign: "top", width: "56%" }}>
                     {/* 발신자 정보: 외부 2열(발신자 | 내용), 내용 열 안에 별도 테이블 */}
