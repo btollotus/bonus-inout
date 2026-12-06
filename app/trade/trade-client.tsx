@@ -2203,7 +2203,12 @@ if (copyPartnerId) {
       setPayMethod((r.ledger_method as any) ?? "BANK"); setLedgerMemo(r.ledger_memo ?? "");
       const amt = Number(r.ledger_amount ?? 0); setAmountStr(amt > 0 ? amt.toLocaleString("ko-KR") : "");
       setManualCounterpartyName(r.partnerName ?? ""); setManualBusinessNo(r.businessNo ?? "");
-      setVatFree(false); setSalaryEmployeeId("");
+      {
+        const copyCat = CATEGORIES.includes(c) ? c : "기타";
+        const copyVat = Number(r.ledger_vat_amount ?? 0), copySupply = Number(r.ledger_supply_amount ?? 0), copyTotal = Number(r.ledger_total_amount ?? 0);
+        setVatFree(copyCat === "급여" ? true : (amt > 0 && copyVat === 0 && copySupply === amt && copyTotal === amt));
+      }
+      setSalaryEmployeeId("");
     }
   }
 
