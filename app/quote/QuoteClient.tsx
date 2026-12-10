@@ -1462,7 +1462,13 @@ async function logQuoteActivity(row: {
                       
                       // ─── 수동 입력 모드: DB 저장 ───
                       if (inputMode === "manual") {
-                        const manualItems = items.filter(x => x.manualV);
+                        const manualItems = items.filter(x => x.manualV || (x.itemCategory === "preset" && (x.presetTotal ?? "")));
+                        // 기성제품을 총액만 입력한 경우 출력(견적서)과 같은 식으로 단가 계산 — 그 외는 기존과 동일
+                        const manualFinal = (x: QuoteItem) => {
+                          const u = parseInt(x.manualV) || 0;
+                          if (x.itemCategory !== "preset" || u !== 0) return u;
+                          return Math.round((parseInt(x.presetTotal ?? "") || 0) / 1.1 / (parseInt(x.quantity) || 1));
+                        };
                         if (manualItems.length > 0) {
                           const firstManualItem = manualItems[0];
                           const { data: req, error: reqErr } = await supabase.from("quote_requests").insert({
@@ -1492,7 +1498,7 @@ async function logQuoteActivity(row: {
                             await logQuoteActivity({ request_id: req.id, action: "create", employee_id: pinEmpId, employee_name: pinEmpName, customer_name: activeCustomerName, to_status: "견적완료" });
                             const { error: quoteErr } = await supabase.from("quotes").insert({
                               request_id: req.id,
-                              final_price: parseInt(firstManualItem.manualV) || 0,
+                              final_price: manualFinal(firstManualItem),
                               icebox_cost: totalIceboxPrice,
                               delivery_cost: totalDeliveryPrice,
                             });
@@ -1511,7 +1517,7 @@ async function logQuoteActivity(row: {
                                 design_changed: mi.designChanged,
                                 use_stock_mold: mi.useStockMold,
                                 reuse_existing_mold: mi.reuseExistingMold,
-                                final_price: parseInt(mi.manualV) || 0,
+                                final_price: manualFinal(mi),
                                 sort_order: idx,
                               }));
                               const { error: itemErr } = await supabase.from("quote_items").insert(itemRows);
