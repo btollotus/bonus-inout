@@ -768,8 +768,8 @@ async function logQuoteActivity(row: {
           .sort((a, b) => a.sort_order - b.sort_order)
           .map(qi => ({
             id: crypto.randomUUID(),
-            itemCategory: "custom" as const,
-            presetName: "",
+            itemCategory: (qi.product_type && !PRODUCT_TYPES.some(p => p.key === qi.product_type) ? "preset" : "custom") as "custom" | "preset",
+            presetName: qi.product_type && !PRODUCT_TYPES.some(p => p.key === qi.product_type) ? qi.product_type : "",
             nickname: qi.nickname ?? "",
             productType: qi.product_type ?? "전사3mm",
             colorType: (qi.color_type as "dark" | "white") ?? "dark",
@@ -796,7 +796,7 @@ async function logQuoteActivity(row: {
               V_stock: qi.final_price_stock ?? null,
             },
             calcLoading: false,
-            manualV: "",
+            manualV: qi.product_type && !PRODUCT_TYPES.some(p => p.key === qi.product_type) ? String(qi.final_price ?? "") : "",
             presetTotal: "",
           }))
       : [{
