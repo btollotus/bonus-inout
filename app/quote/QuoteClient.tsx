@@ -776,7 +776,7 @@ async function logQuoteActivity(row: {
             colorType: (qi.color_type as "dark" | "white") ?? "dark",
             widthMm: qi.width_mm ? String(qi.width_mm) : "",
             heightMm: qi.height_mm ? String(qi.height_mm) : "",
-            quantity: qi.quantity ? String(qi.quantity) : "",
+            quantity: qi.quantity ? String(qi.quantity) : (qi.product_type && !PRODUCT_TYPES.some(p => p.key === qi.product_type) ? "1" : ""),
             isNew: qi.is_new,
             designChanged: qi.design_changed,
             useStockMold: qi.use_stock_mold,
