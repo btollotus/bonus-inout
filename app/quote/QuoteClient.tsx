@@ -759,6 +759,7 @@ async function logQuoteActivity(row: {
   // ─── 기존 견적 불러오기 (견적 입력 탭으로 이동) ───
   function loadQuoteToForm(r: QuoteRequestRow) {
     const q = r.quotes?.[0];
+    const isManual = !!q && q.unit_price == null;
     setPartnerMode("direct");
     setCustomerName(r.customer_name);
 
@@ -796,7 +797,7 @@ async function logQuoteActivity(row: {
               V_stock: qi.final_price_stock ?? null,
             },
             calcLoading: false,
-            manualV: qi.product_type && !PRODUCT_TYPES.some(p => p.key === qi.product_type) ? String(qi.final_price ?? "") : "",
+            manualV: (isManual || (qi.product_type && !PRODUCT_TYPES.some(p => p.key === qi.product_type))) ? String(qi.final_price ?? "") : "",
             presetTotal: "",
           }))
       : [{
@@ -829,13 +830,13 @@ async function logQuoteActivity(row: {
             V_stock: q.final_price_stock ?? null,
           } : null,
           calcLoading: false,
-          manualV: "",
+          manualV: isManual && q ? String(q.final_price ?? "") : "",
           presetTotal: "",
         }];
 
     setItems(loadedItems);
     setMemo(r.memo ?? "");
-    setInputMode("auto");
+    setInputMode(isManual ? "manual" : "auto");
     setTab("input");
     setMsg("✅ 견적을 불러왔어요. 수정 후 견적서 출력 버튼을 누르세요.");
   }
