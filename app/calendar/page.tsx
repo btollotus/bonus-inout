@@ -260,6 +260,18 @@ useEffect(() => {
 
   const [downloadingExcel, setDownloadingExcel] = useState(false);
   const [downloadingExcelDate, setDownloadingExcelDate] = useState<string | null>(null);
+  // ✅ 송장엑셀은 ADMIN/SUBADMIN만 표시 (API도 ADMIN/SUBADMIN 전용)
+  const [canShipExcel, setCanShipExcel] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+      const { data } = await supabase.from("user_roles").select("role").eq("user_id", user.id).maybeSingle();
+      if (alive) setCanShipExcel(data?.role === "ADMIN" || data?.role === "SUBADMIN");
+    })();
+    return () => { alive = false; };
+  }, [supabase]);
     // ✅ 송장엑셀 비밀번호 입력 모달
     const [pwTarget, setPwTarget] = useState<{ date: string; customerIds?: string[] } | null>(null);
     const [pw1, setPw1] = useState("");
@@ -1033,7 +1045,8 @@ useEffect(() => {
                             >
                               명세서
                             </button>
-                            {/* ✅ 캘린더 셀 송장엑셀 버튼 - 전체 다운로드 유지 */}
+                            {/* ✅ 캘린더 셀 송장엑셀 버튼 - 전체 다운로드 유지 (ADMIN/SUBADMIN만) */}
+                            {canShipExcel ? (
                             <button
                               type="button"
                               className={btnMini}
@@ -1042,6 +1055,7 @@ useEffect(() => {
                             >
                               {isDownloadingThisDay ? "생성중..." : "송장엑셀"}
                             </button>
+                            ) : null}
                           </div>
                         </div>
 
@@ -1130,7 +1144,8 @@ useEffect(() => {
                 </div>
 
                 <div className="flex flex-wrap gap-2">
-                  {/* ✅ 수정: 선택된 거래처만 엑셀 다운로드 */}
+                  {/* ✅ 수정: 선택된 거래처만 엑셀 다운로드 (ADMIN/SUBADMIN만) */}
+                  {canShipExcel ? (
                   <button
                     className={btnOn}
                     onClick={() => downloadShipExcel(selShipDate, Array.from(bulkPrintSelected))}
@@ -1140,6 +1155,7 @@ useEffect(() => {
                       ? "엑셀 생성중..."
                       : `엑셀 다운로드 (${bulkPrintSelected.size}건)`}
                   </button>
+                  ) : null}
                   <button className={btn} onClick={() => setOpenShip(false)} disabled={downloadingExcel || bulkPrinting}>닫기</button>
                 </div>
               </div>
