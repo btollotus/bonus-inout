@@ -642,7 +642,7 @@ useEffect(() => {
     const currentIsAdmin = currentRole === 'ADMIN'
 
     const { data: empListAll } = await supabase
-      .from('employees').select('id, name').eq('is_active', true).order('name')
+      .from('employees').select('id, name').eq('is_active', true).is('resign_date', null).eq('leave_input_hidden', false).order('name')
     setEmployees(empListAll || [])
 
     const { data: emp } = await supabase
