@@ -376,6 +376,7 @@ useEffect(() => {
 
   const [success, setSuccess] = useState('')
   const [empId, setEmpId] = useState<string | null>(null)
+  const [leaveExempt, setLeaveExempt] = useState(false) // 임원 등 연차 없음
   const [myUserId, setMyUserId] = useState<string | null>(null)
   const [myName, setMyName] = useState<string>('')
   const [employees, setEmployees] = useState<{id: string, name: string}[]>([])
@@ -492,7 +493,7 @@ useEffect(() => {
     const thisYear = leaveYear
     const { data: empList } = await supabase
       .from('employees').select('id, name, hire_date, auth_user_id, leave_career_start_year')
-      .is('resign_date', null).order('name')
+      .is('resign_date', null).eq('leave_exempt', false).order('name')
 
     const { data: balList } = await supabase
       .from('leave_balance')
@@ -560,7 +561,7 @@ useEffect(() => {
     const thisYear = leaveYear
     const { data: empList } = await supabase
       .from('employees').select('id, name, hire_date, auth_user_id, leave_career_start_year')
-      .is('resign_date', null).order('name')
+      .is('resign_date', null).eq('leave_exempt', false).order('name')
 
     const { data: balList } = await supabase
       .from('leave_balance')
@@ -645,13 +646,14 @@ useEffect(() => {
     setEmployees(empListAll || [])
 
     const { data: emp } = await supabase
-      .from('employees').select('id, name, hire_date, leave_career_start_year').eq('auth_user_id', user.id).single()
+      .from('employees').select('id, name, hire_date, leave_career_start_year, leave_exempt').eq('auth_user_id', user.id).single()
 
     if (!emp) {
       if (!currentIsAdmin && currentRole !== 'SUBADMIN') { setError('직원 정보가 없습니다. 관리자에게 직원등록을 요청하세요.'); return }
     } else {
       setEmpId(emp.id)
       setMyName(emp.name ?? '')
+      setLeaveExempt(!!emp.leave_exempt)
       const year_str = String(year)
 
       let { data: bal } = await supabase
@@ -659,7 +661,7 @@ useEffect(() => {
         .select('total_granted, used_days, remaining_days')
         .eq('employee_id', emp.id).eq('year', year).maybeSingle()
 
-      if (!bal && emp.hire_date) {
+      if (!bal && emp.hire_date && !emp.leave_exempt) {
         const legalDays = calcCompanyLeaveDays(emp.hire_date, year, emp.leave_career_start_year)
         const { data: inserted } = await supabase.from('leave_balance').insert({
           employee_id: emp.id, user_id: user.id, year,
@@ -982,7 +984,7 @@ const holidayName = holidays[dateStr] || ''
                 : '날짜를 클릭하여 신청하거나 수정할 수 있습니다'}
             </p>
           </div>
-          <div className="flex gap-3 shrink-0">
+          <div className={`flex gap-3 shrink-0${leaveExempt ? ' hidden' : ''}`}>
             {[
               { label:'부여 연차', value:balance?.total_days??0, color:'text-blue-600', ring:'ring-blue-200 bg-blue-50' },
               { label:'사용 연차', value:balance?.used_days??0, color:'text-orange-500', ring:'ring-orange-200 bg-orange-50' },
