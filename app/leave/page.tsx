@@ -1065,7 +1065,7 @@ const holidayName = holidays[dateStr] || ''
                               </div>
                               {b.hire_date && (
                                 <div className="text-[10px] text-gray-400 mt-0.5">
-                                  입사 {b.hire_date?.slice(0,10)} · 법정 {calcLegalLeaveDays(b.hire_date, leaveYear)}일
+                                  입사 {b.hire_date?.slice(0,10)}
                                 </div>
                               )}
                             </td>
