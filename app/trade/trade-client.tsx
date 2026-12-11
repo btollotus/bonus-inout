@@ -24,6 +24,7 @@ type PartnerShippingHistoryRow = {
   ship_to_address1: string | null; ship_to_mobile: string | null;
   ship_to_phone: string | null; created_at: string;
 };
+type PrevShipRow = { name: string; addr: string; mobile: string; phone: string; lastDate: string; count: number };
 type OrderShipmentRow = {
   id: string; order_id: string; seq: number;
   ship_to_name: string; ship_to_address1: string; ship_to_address2: string | null;
@@ -781,6 +782,10 @@ export default function TradeClient({ role = "ADMIN" }: { role?: string }) {
   const [partnerMemoDraft, setPartnerMemoDraft] = useState("");
   const [partnerMemoSaving, setPartnerMemoSaving] = useState(false);
   const partnerMemoSavingRef = useRef(false);
+  const [prevShipOpen, setPrevShipOpen] = useState(false);
+  const [prevShipLoading, setPrevShipLoading] = useState(false);
+  const [prevShips, setPrevShips] = useState<PrevShipRow[]>([]);
+  const prevShipReqRef = useRef(0);
   const supabase = useMemo(() => createClient(), []);
   const { session: pinSession, isValid: isPinValid, login: pinLogin } = usePinSession();
   const [showDeletePinModal, setShowDeletePinModal] = useState(false);
@@ -1062,6 +1067,11 @@ const [toYMD, setToYMD] = useState(addDays(todayYMD(), 15));
 
   useEffect(() => {
     setPartnerMemoEditing(false); setPartnerMemoDraft("");
+  }, [selectedPartner?.id]);
+
+  useEffect(() => {
+    prevShipReqRef.current += 1;
+    setPrevShipOpen(false); setPrevShips([]); setPrevShipLoading(false);
   }, [selectedPartner?.id]);
 
   const orderTotals = useMemo(() => lines.reduce((acc, l) => { const r = calcLineAmounts(l.qty, l.unit, l.total_incl_vat); return { supply: acc.supply + r.supply, vat: acc.vat + r.vat, total: acc.total + r.total }; }, { supply: 0, vat: 0, total: 0 }), [lines]);
@@ -1496,6 +1506,36 @@ const [toYMD, setToYMD] = useState(addDays(todayYMD(), 15));
     const { error } = await supabase.from("partners").update({ is_pinned: !(p.is_pinned ?? false) }).eq("id", p.id);
     if (error) return setMsg(error.message);
     setPartners((prev) => prev.map((x) => (x.id === p.id ? { ...x, is_pinned: !(p.is_pinned ?? false) } : x)));
+  }
+
+  async function loadPrevShipments(partnerId: string) {
+    const reqId = ++prevShipReqRef.current;
+    setPrevShipLoading(true);
+    try {
+      const { data, error } = await supabase.from("orders")
+        .select("ship_date,created_at,order_shipments(seq,ship_to_name,ship_to_address1,ship_to_mobile,ship_to_phone)")
+        .eq("customer_id", partnerId)
+        .order("ship_date", { ascending: false }).order("created_at", { ascending: false })
+        .limit(300);
+      if (reqId !== prevShipReqRef.current) return;
+      if (error) { setMsg("이전 배송지 조회 실패: " + error.message); setPrevShips([]); return; }
+      const map = new Map<string, PrevShipRow>();
+      for (const o of (data ?? []) as any[]) {
+        const ships = ((o.order_shipments ?? []) as any[]).slice().sort((a, b) => Number(a.seq ?? 0) - Number(b.seq ?? 0));
+        for (const s of ships) {
+          const name = String(s.ship_to_name ?? "").trim(), addr = String(s.ship_to_address1 ?? "").trim();
+          const mobile = String(s.ship_to_mobile ?? "").trim(), phone = String(s.ship_to_phone ?? "").trim();
+          if (!name && !addr) continue;
+          const key = [name, addr, mobile, phone].join("|");
+          const cur = map.get(key);
+          if (cur) cur.count += 1;
+          else map.set(key, { name, addr, mobile, phone, lastDate: String(o.ship_date ?? ""), count: 1 });
+        }
+      }
+      setPrevShips(Array.from(map.values()).slice(0, 20));
+    } finally {
+      if (reqId === prevShipReqRef.current) setPrevShipLoading(false);
+    }
   }
 
   async function savePartnerMemo() {
@@ -3624,6 +3664,40 @@ if (woSubNameVal) {
                   <div><div className="mb-1 text-xs text-slate-600">참고사항</div><input className={inp} lang="ko" value={orderTitle} onChange={(e) => setOrderTitle(e.target.value)} /></div>
                 </div>
                 <ShipBlock s1={ship1} setS1={setShip1} s2={ship2} setS2={setShip2} two={twoShip} setTwo={setTwoShip} prefix="create" inpClass={inp} />
+                {selectedPartner ? (
+                  <div className="mt-2 rounded-2xl border border-slate-200 bg-white p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs text-slate-600">이전 배송지 (최근 주문 300건 기준, 최대 20곳) · 클릭하면 배송지 1에 채워집니다 (배송메세지는 그대로)</div>
+                      <button className={btn} onClick={async () => { const next = !prevShipOpen; setPrevShipOpen(next); if (next && selectedPartner) await loadPrevShipments(selectedPartner.id); }}>{prevShipOpen ? "닫기" : "이전 배송지"}</button>
+                    </div>
+                    {prevShipOpen ? (
+                      prevShipLoading ? <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-600">불러오는 중...</div>
+                      : prevShips.length === 0 ? <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-500">이전 배송지가 없습니다.</div>
+                      : (
+                        <div className="mt-2 max-h-[320px] overflow-auto rounded-xl border border-slate-200">
+                          <table className="w-full table-fixed text-sm">
+                            <colgroup><col style={{ width: "100px" }} /><col style={{ width: "130px" }} /><col style={{ width: "auto" }} /><col style={{ width: "130px" }} /><col style={{ width: "130px" }} /><col style={{ width: "56px" }} /></colgroup>
+                            <thead className="sticky top-0 z-10 bg-slate-50 text-xs font-semibold text-slate-600">
+                              <tr>{["최근출고일", "수화주명", "주소1", "휴대폰", "전화", "횟수"].map((h) => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
+                            </thead>
+                            <tbody>
+                              {prevShips.map((s, i) => (
+                                <tr key={i} className="cursor-pointer border-t border-slate-200 hover:bg-blue-50" onClick={() => { setShip1((prev) => ({ ...prev, name: s.name, addr: s.addr, mobile: s.mobile, phone: s.phone })); setPrevShipOpen(false); }}>
+                                  <td className="px-3 py-2 tabular-nums">{s.lastDate}</td>
+                                  <td className="px-3 py-2 truncate">{s.name}</td>
+                                  <td className="px-3 py-2 truncate">{s.addr}</td>
+                                  <td className="px-3 py-2 tabular-nums">{s.mobile}</td>
+                                  <td className="px-3 py-2 tabular-nums">{s.phone}</td>
+                                  <td className="px-3 py-2 tabular-nums">{s.count}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )
+                    ) : null}
+                  </div>
+                ) : null}
                 <div className="mt-4 flex items-center justify-between">
                   <div className="text-sm font-semibold">제품명(식품유형 자동완성 포함)</div>
                   <div className="flex items-center gap-2">
