@@ -64,6 +64,7 @@ type EmpLeaveBalance = {
   manual_override?: boolean
   override_reason?: string
   hire_date?: string
+  career_start_year?: number | null
 }
 
 // 보건증: employee_health_certs 테이블 (id, employee_id, exam_date, note, created_at)
@@ -542,6 +543,8 @@ useEffect(() => {
       const used = usedMap[e.id] ?? (bal?.used_days ?? 0)
       return {
         employee_id: e.id, employee_name: e.name, hire_date: e.hire_date,
+        career_start_year: e.leave_career_start_year ?? null,
+        career_start_year: e.leave_career_start_year ?? null,
         total_days: total, used_days: used, remaining_days: Math.max(0, total - used),
         manual_override: bal?.manual_override ?? false, override_reason: bal?.override_reason ?? '',
       }
@@ -588,6 +591,8 @@ useEffect(() => {
       const used = usedMap[e.id] ?? (bal?.used_days ?? 0)
       return {
         employee_id: e.id, employee_name: e.name, hire_date: e.hire_date,
+        career_start_year: e.leave_career_start_year ?? null,
+        career_start_year: e.leave_career_start_year ?? null,
         total_days: total, used_days: used, remaining_days: Math.max(0, total - used),
         manual_override: bal?.manual_override ?? false, override_reason: bal?.override_reason ?? '',
       }
@@ -1054,7 +1059,12 @@ const holidayName = holidays[dateStr] || ''
                         return (
                           <tr key={b.employee_id} className="hover:bg-gray-50 align-top">
                             <td className="py-2.5 px-3">
-                              <div className="font-semibold text-gray-800">{b.employee_name}</div>
+                              <div className="font-semibold text-gray-800">
+                                {b.employee_name}
+                                {b.career_start_year && leaveYear - b.career_start_year + 1 >= 1 && (
+                                  <span className="ml-1 text-xs font-medium text-indigo-500">({leaveYear - b.career_start_year + 1}년차)</span>
+                                )}
+                              </div>
                               {b.hire_date && (
                                 <div className="text-[10px] text-gray-400 mt-0.5">
                                   입사 {b.hire_date?.slice(0,10)} · 법정 {calcLegalLeaveDays(b.hire_date, leaveYear)}일

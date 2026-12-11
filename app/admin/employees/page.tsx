@@ -1257,7 +1257,7 @@ const [signaturePreview, setSignaturePreview] = useState<string | null>(null)
                     {showLeaveEmpId === emp.id && (
                       <div className="px-6 py-5 bg-indigo-50 border-t border-indigo-100">
                         <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
-                          <p className="text-sm font-semibold text-indigo-800">🗓️ {emp.name} · 연차 현황 ({leaveYear}년)</p>
+                          <p className="text-sm font-semibold text-indigo-800">🗓️ {emp.name}{emp.leave_career_start_year && leaveYear - emp.leave_career_start_year + 1 >= 1 ? ` (${leaveYear - emp.leave_career_start_year + 1}년차)` : ''} · 연차 현황 ({leaveYear}년)</p>
                           {isAdmin && (
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="text-xs text-indigo-500">법정 연차: <strong>{calcLegalLeaveDays(emp.hire_date, leaveYear)}일</strong></span>
