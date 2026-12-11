@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { createClient } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/auth/require-admin";
 
 function toNumberSafe(v: any) {
   const n = Number(String(v ?? "").replaceAll(",", "").trim());
@@ -8,6 +9,9 @@ function toNumberSafe(v: any) {
 }
 
 export async function GET(req: Request) {
+  const auth = await requireAdmin();
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+
   const url = new URL(req.url);
   const from = url.searchParams.get("from");
   const to = url.searchParams.get("to");
