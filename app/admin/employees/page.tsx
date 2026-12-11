@@ -14,6 +14,7 @@ type Employee = {
   address: string | null
   hire_date: string | null
   resign_date: string | null
+  leave_career_start_year?: number | null
   position: string | null
   car_type: string | null
   fuel_type: string | null
@@ -194,6 +195,16 @@ const [signaturePreview, setSignaturePreview] = useState<string | null>(null)
     }
   }
 
+  // 회사 연차 규칙 (2026년~): 연차 1~3년 15일, 이후 3년마다 +1일, 최대 25일
+  // employees.leave_career_start_year 미입력 직원은 기존 법정 계산 그대로 사용
+  function calcCompanyLeaveDays(hireDateStr: string | null | undefined, targetYear: number, careerStartYear?: number | null): number {
+    if (careerStartYear && targetYear >= 2026) {
+      const n = targetYear - careerStartYear + 1
+      if (n >= 1) return Math.min(15 + Math.floor((n - 1) / 3), 25)
+    }
+    return calcLegalLeaveDays(hireDateStr, targetYear)
+  }
+
   async function fetchLeaveBalances() {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
@@ -221,7 +232,7 @@ const [signaturePreview, setSignaturePreview] = useState<string | null>(null)
     if (admin) {
       for (const e of employees) {
         if (!e.hire_date) continue
-        const legalDays = calcLegalLeaveDays(e.hire_date, leaveYear)
+        const legalDays = calcCompanyLeaveDays(e.hire_date, leaveYear, e.leave_career_start_year)
         const bal = balMap[e.id]
         const usedNow = bal?.used_days ?? usedMap[e.id] ?? 0
         if (!bal) {
@@ -243,7 +254,7 @@ const [signaturePreview, setSignaturePreview] = useState<string | null>(null)
     const map: Record<string, any> = {}
     for (const e of employees) {
       const bal = balMap[e.id]
-      const legalDays = calcLegalLeaveDays(e.hire_date, leaveYear)
+      const legalDays = calcCompanyLeaveDays(e.hire_date, leaveYear, e.leave_career_start_year)
       const total = bal?.total_granted ?? legalDays
       const used = bal?.used_days ?? (usedMap[e.id] || 0)
       map[e.id] = {
@@ -283,7 +294,7 @@ const [signaturePreview, setSignaturePreview] = useState<string | null>(null)
     setFetchLoading(true)
     const { data, error } = await supabase
     .from('employees')
-    .select('id,name,created_at,employee_code,auth_user_id,mobile,address,hire_date,resign_date,updated_at,department,position_title,employment_type,base_salary,meal_allowance,has_forklift,forklift_pay,bank_name,bank_account,is_active,email,position,car_type,fuel_type,commute_distance,emergency_contact,birthday,birthday_type,fuel_efficiency,signature_url,shoe_size,top_size,bottom_size,webauthn_credential,skip_attendance_check,pin:has_pin')
+    .select('id,name,created_at,employee_code,auth_user_id,mobile,address,hire_date,resign_date,updated_at,department,position_title,employment_type,base_salary,meal_allowance,has_forklift,forklift_pay,bank_name,bank_account,is_active,email,position,car_type,fuel_type,commute_distance,emergency_contact,birthday,birthday_type,fuel_efficiency,signature_url,shoe_size,top_size,bottom_size,leave_career_start_year,webauthn_credential,skip_attendance_check,pin:has_pin')
     .order('created_at', { ascending: false })
   if (error) { setError(translateError(error.message)); setFetchLoading(false); return }
 

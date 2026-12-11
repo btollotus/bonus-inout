@@ -437,6 +437,16 @@ useEffect(() => {
     return Math.min(15 + Math.floor((yearsWorked - 1) / 2), 25)
   }
 
+  // 회사 연차 규칙 (2026년~): 연차 1~3년 15일, 이후 3년마다 +1일, 최대 25일
+  // employees.leave_career_start_year 미입력 직원은 기존 법정 계산 그대로 사용
+  function calcCompanyLeaveDays(hireDateStr: string | null | undefined, targetYear: number, careerStartYear?: number | null): number {
+    if (careerStartYear && targetYear >= 2026) {
+      const n = targetYear - careerStartYear + 1
+      if (n >= 1) return Math.min(15 + Math.floor((n - 1) / 3), 25)
+    }
+    return calcLegalLeaveDays(hireDateStr, targetYear)
+  }
+
   // =====================================================================
   // 보건증 갱신일 조회
   // =====================================================================
@@ -480,7 +490,7 @@ useEffect(() => {
   async function fetchAllBalances() {
     const thisYear = leaveYear
     const { data: empList } = await supabase
-      .from('employees').select('id, name, hire_date, auth_user_id')
+      .from('employees').select('id, name, hire_date, auth_user_id, leave_career_start_year')
       .is('resign_date', null).order('name')
 
     const { data: balList } = await supabase
@@ -507,7 +517,7 @@ useEffect(() => {
 
     for (const e of (empList || [])) {
       if (!e.hire_date) continue
-      const legalDays = calcLegalLeaveDays(e.hire_date, thisYear)
+      const legalDays = calcCompanyLeaveDays(e.hire_date, thisYear, e.leave_career_start_year)
       const bal = balMap[e.id]
       const usedNow = usedMap[e.id] ?? 0
       if (!bal) {
@@ -528,7 +538,7 @@ useEffect(() => {
 
     const result: EmpLeaveBalance[] = (empList || []).map((e: any) => {
       const bal = balMap[e.id]
-      const total = bal?.total_granted ?? calcLegalLeaveDays(e.hire_date, thisYear)
+      const total = bal?.total_granted ?? calcCompanyLeaveDays(e.hire_date, thisYear, e.leave_career_start_year)
       const used = usedMap[e.id] ?? (bal?.used_days ?? 0)
       return {
         employee_id: e.id, employee_name: e.name, hire_date: e.hire_date,
@@ -547,7 +557,7 @@ useEffect(() => {
   async function fetchAllBalancesReadOnly() {
     const thisYear = leaveYear
     const { data: empList } = await supabase
-      .from('employees').select('id, name, hire_date, auth_user_id')
+      .from('employees').select('id, name, hire_date, auth_user_id, leave_career_start_year')
       .is('resign_date', null).order('name')
 
     const { data: balList } = await supabase
@@ -574,7 +584,7 @@ useEffect(() => {
 
     const result: EmpLeaveBalance[] = (empList || []).map((e: any) => {
       const bal = balMap[e.id]
-      const total = bal?.total_granted ?? calcLegalLeaveDays(e.hire_date, thisYear)
+      const total = bal?.total_granted ?? calcCompanyLeaveDays(e.hire_date, thisYear, e.leave_career_start_year)
       const used = usedMap[e.id] ?? (bal?.used_days ?? 0)
       return {
         employee_id: e.id, employee_name: e.name, hire_date: e.hire_date,
@@ -632,7 +642,7 @@ useEffect(() => {
     setEmployees(empListAll || [])
 
     const { data: emp } = await supabase
-      .from('employees').select('id, name, hire_date').eq('auth_user_id', user.id).single()
+      .from('employees').select('id, name, hire_date, leave_career_start_year').eq('auth_user_id', user.id).single()
 
     if (!emp) {
       if (!currentIsAdmin && currentRole !== 'SUBADMIN') { setError('직원 정보가 없습니다. 관리자에게 직원등록을 요청하세요.'); return }
@@ -647,7 +657,7 @@ useEffect(() => {
         .eq('employee_id', emp.id).eq('year', year).maybeSingle()
 
       if (!bal && emp.hire_date) {
-        const legalDays = calcLegalLeaveDays(emp.hire_date, year)
+        const legalDays = calcCompanyLeaveDays(emp.hire_date, year, emp.leave_career_start_year)
         const { data: inserted } = await supabase.from('leave_balance').insert({
           employee_id: emp.id, user_id: user.id, year,
           total_granted: legalDays, used_days: 0,
