@@ -331,7 +331,7 @@ function EmployeeGrid({emps,onSelect,onCancel}:{
       return(
         <div>
           <div style={{display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:8,maxHeight:320,overflowY:"auto",marginBottom:12}}>
-            {emps.map(e=>(
+            {emps.filter(e=>e.name!=="강미라").map(e=>(
             <button key={e.name} onClick={()=>onSelect(e.name)}
               style={{padding:"12px 8px",border:"1px solid #e2e5ea",borderRadius:8,background:"#f8f9fb",cursor:"pointer",textAlign:"center",fontSize:13,fontWeight:600,color:"#333"}}>
               <div>{e.name}</div>

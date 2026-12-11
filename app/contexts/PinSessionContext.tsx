@@ -132,7 +132,7 @@ export function PinModal({ employees, onSuccess, onCancel, title = "본인 확�
           <>
             <div className="mb-4 font-bold text-base text-slate-700 text-center">{title}</div>
             <div className="grid grid-cols-2 gap-3">
-              {employees.map((emp) => (
+              {employees.filter((emp) => emp.name !== "강미라").map((emp) => (
                 <button key={emp.id}
                   className="rounded-2xl border-2 border-slate-200 bg-white px-4 py-4 text-center font-bold text-slate-700 hover:border-blue-400 hover:bg-blue-50 active:scale-95 transition-all"
                   onClick={() => handleSelect(emp)}>
