@@ -3664,7 +3664,7 @@ if (woSubNameVal) {
                   <div><div className="mb-1 text-xs text-slate-600">참고사항</div><input className={inp} lang="ko" value={orderTitle} onChange={(e) => setOrderTitle(e.target.value)} /></div>
                 </div>
                 <ShipBlock s1={ship1} setS1={setShip1} s2={ship2} setS2={setShip2} two={twoShip} setTwo={setTwoShip} prefix="create" inpClass={inp} />
-                {selectedPartner ? (
+                {selectedPartner && !SUBADMIN_PINNED_TOP_NAMES.includes(selectedPartner.name) ? (
                   <div className="mt-2 rounded-2xl border border-slate-200 bg-white p-3">
                     <div className="flex items-center justify-between gap-2">
                       <div className="text-xs text-slate-600">이전 배송지 (최근 주문 300건 기준, 최대 20곳) · 클릭하면 배송지 1에 채워집니다 (배송메세지는 그대로)</div>
