@@ -260,7 +260,7 @@ useEffect(() => {
 
   const [downloadingExcel, setDownloadingExcel] = useState(false);
   const [downloadingExcelDate, setDownloadingExcelDate] = useState<string | null>(null);
-  // ✅ 송장엑셀은 ADMIN/SUBADMIN만 표시 (API도 ADMIN/SUBADMIN 전용)
+  // ✅ 송장엑셀·명세서 출력(일괄/개별)은 ADMIN/SUBADMIN만 표시 (USER는 출고 목록 조회만)
   const [canShipExcel, setCanShipExcel] = useState(false);
   useEffect(() => {
     let alive = true;
@@ -333,6 +333,7 @@ useEffect(() => {
   }, []);
 
   function openSpec(partnerId: string | null, date: string) {
+    if (!canShipExcel) return; // USER는 명세서 출력 불가 (출고 목록 조회만)
     if (!partnerId) return;
     if (!date) return;
     const url = `/tax/spec?partnerId=${encodeURIComponent(partnerId)}&from=${encodeURIComponent(date)}&to=${encodeURIComponent(date)}&autoprint=1`;
@@ -1066,7 +1067,7 @@ useEffect(() => {
                               type="button"
                               className="block w-full truncate text-left text-[11px] text-slate-800 hover:underline"
                               onClick={(e) => { e.stopPropagation(); openSpec(x.partner_id, ds); }}
-                              title="클릭하면 당일 거래명세서 출력"
+                              title={canShipExcel ? "클릭하면 당일 거래명세서 출력" : undefined}
                             >
                               {x.text}
                             </button>
@@ -1172,7 +1173,7 @@ useEffect(() => {
                 </div>
 
                 {/* ✅ 일괄출력 컨트롤 영역 */}
-                {printableLines.length > 0 && !shipListLoading ? (
+                {canShipExcel && printableLines.length > 0 && !shipListLoading ? (
                   <div className="mb-4 rounded-2xl border border-blue-200 bg-blue-50 p-3">
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <div className="text-sm font-semibold text-blue-900">
@@ -1227,7 +1228,7 @@ useEffect(() => {
                       {shipLines.map((x) => {
                         const key = `${x.partner_id ?? ""}__${x.partner}__${x.method}`;
                         const hasPrintId = !!x.partner_id;
-                        const isChecked = hasPrintId && bulkPrintSelected.has(x.partner_id as string);
+                        const isChecked = canShipExcel && hasPrintId && bulkPrintSelected.has(x.partner_id as string);
 
                         return (
                           <div
@@ -1236,8 +1237,8 @@ useEffect(() => {
                               isChecked ? "border-blue-200 bg-blue-50" : "border-slate-200 bg-white"
                             }`}
                           >
-                            {/* ✅ 일괄출력 체크박스 */}
-                            {hasPrintId ? (
+                            {/* ✅ 일괄출력 체크박스 (ADMIN/SUBADMIN만) */}
+                            {!canShipExcel ? null : hasPrintId ? (
                               <input
                                 type="checkbox"
                                 className="h-4 w-4 rounded accent-blue-600"
@@ -1255,7 +1256,8 @@ useEffect(() => {
                               <div className="h-4 w-4 rounded border border-slate-200 bg-slate-100" title="거래처 ID 없음" />
                             )}
 
-                            {/* 거래처명 클릭 → 개별 명세서 출력 */}
+                            {/* 거래처명 클릭 → 개별 명세서 출력 (ADMIN/SUBADMIN만, USER는 텍스트만) */}
+                            {canShipExcel ? (
                             <button
                               type="button"
                               className="flex-1 text-left text-sm font-semibold text-slate-900 hover:underline"
@@ -1265,9 +1267,15 @@ useEffect(() => {
                               {x.partner} - {x.method}
                               {x.cnt > 1 ? ` (${x.cnt})` : ""}
                             </button>
+                            ) : (
+                            <div className="flex-1 text-left text-sm font-semibold text-slate-900">
+                              {x.partner} - {x.method}
+                              {x.cnt > 1 ? ` (${x.cnt})` : ""}
+                            </div>
+                            )}
 
-                            {/* 개별 출력 버튼 */}
-                            {hasPrintId ? (
+                            {/* 개별 출력 버튼 (ADMIN/SUBADMIN만) */}
+                            {canShipExcel && hasPrintId ? (
                               <button
                                 type="button"
                                 className="rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs text-slate-600 hover:bg-slate-50"
@@ -1282,9 +1290,11 @@ useEffect(() => {
                     </div>
                   )}
 
+                  {canShipExcel ? (
                   <div className="mt-3 text-xs text-slate-500">
                     ※ 체크박스를 선택한 후 <span className="font-semibold">일괄출력</span> 버튼을 누르면 명세서가 거래처별로 순서대로 열립니다. · 거래처 ID가 없는 항목(회색 박스)은 일괄출력에서 제외됩니다.
                   </div>
+                  ) : null}
                 </div>
               </div>
             </div>
