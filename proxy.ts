@@ -23,6 +23,8 @@ const SUBADMIN_PATHS = [
   "/trade", // ✅ ADMIN_ONLY에서 이동 — SUBADMIN도 접근 가능
   "/products", // ✅ /leave 제거 — USER도 접근 가능
   "/quote", // ✅ 견적서 — USER 차단 (홈페이지 문의 개인정보 보호)
+  "/ledger", // ✅ 구 금전출납 화면 — USER 차단 (메뉴 없음, 주소 직접 입력 차단)
+  "/orders", // ✅ 구 주문 화면 — USER 차단 (메뉴 없음, 주소 직접 입력 차단)
 ];
 
 export async function proxy(req: NextRequest) {
