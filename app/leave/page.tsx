@@ -544,7 +544,6 @@ useEffect(() => {
       return {
         employee_id: e.id, employee_name: e.name, hire_date: e.hire_date,
         career_start_year: e.leave_career_start_year ?? null,
-        career_start_year: e.leave_career_start_year ?? null,
         total_days: total, used_days: used, remaining_days: Math.max(0, total - used),
         manual_override: bal?.manual_override ?? false, override_reason: bal?.override_reason ?? '',
       }
@@ -591,7 +590,6 @@ useEffect(() => {
       const used = usedMap[e.id] ?? (bal?.used_days ?? 0)
       return {
         employee_id: e.id, employee_name: e.name, hire_date: e.hire_date,
-        career_start_year: e.leave_career_start_year ?? null,
         career_start_year: e.leave_career_start_year ?? null,
         total_days: total, used_days: used, remaining_days: Math.max(0, total - used),
         manual_override: bal?.manual_override ?? false, override_reason: bal?.override_reason ?? '',
