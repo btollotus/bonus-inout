@@ -2,7 +2,7 @@
 import ExcelJS from "exceljs";
 import officeCrypto from "officecrypto-tool";
 import { createClient } from "@supabase/supabase-js";
-import { requireLogin } from "@/lib/auth/require-login";
+import { requireAdminOrSubadmin } from "@/lib/auth/require-admin-or-subadmin";
 
 export const runtime = "nodejs";
 
@@ -126,7 +126,7 @@ const COLUMNS = [
 
 // ✅ 비밀번호 암호화 엑셀 (비밀번호는 URL이 아닌 POST 본문으로만 받음)
 export async function POST(req: Request) {
-  const auth = await requireLogin();
+  const auth = await requireAdminOrSubadmin();
   if (!auth.ok) return Response.json({ error: auth.error }, { status: auth.status });
 
   let body: any = null;
