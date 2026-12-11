@@ -3667,7 +3667,7 @@ if (woSubNameVal) {
                 {selectedPartner && !SUBADMIN_PINNED_TOP_NAMES.includes(selectedPartner.name) ? (
                   <div className="mt-2 rounded-2xl border border-slate-200 bg-white p-3">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="text-xs text-slate-600">이전 배송지 (최근 주문 300건 기준, 최대 20곳) · 클릭하면 배송지 1에 채워집니다 (배송메세지는 그대로)</div>
+                      <div className="text-xs text-slate-600">이전 배송지 (최근 주문 300건 기준, 최대 20곳) · [배송지1]/[배송지2] 버튼으로 채웁니다 (배송메세지는 그대로)</div>
                       <button className={btn} onClick={async () => { const next = !prevShipOpen; setPrevShipOpen(next); if (next && selectedPartner) await loadPrevShipments(selectedPartner.id); }}>{prevShipOpen ? "닫기" : "이전 배송지"}</button>
                     </div>
                     {prevShipOpen ? (
@@ -3676,19 +3676,25 @@ if (woSubNameVal) {
                       : (
                         <div className="mt-2 max-h-[320px] overflow-auto rounded-xl border border-slate-200">
                           <table className="w-full table-fixed text-sm">
-                            <colgroup><col style={{ width: "100px" }} /><col style={{ width: "130px" }} /><col style={{ width: "auto" }} /><col style={{ width: "130px" }} /><col style={{ width: "130px" }} /><col style={{ width: "56px" }} /></colgroup>
+                            <colgroup><col style={{ width: "100px" }} /><col style={{ width: "130px" }} /><col style={{ width: "auto" }} /><col style={{ width: "130px" }} /><col style={{ width: "130px" }} /><col style={{ width: "56px" }} /><col style={{ width: "150px" }} /></colgroup>
                             <thead className="sticky top-0 z-10 bg-slate-50 text-xs font-semibold text-slate-600">
-                              <tr>{["최근출고일", "수화주명", "주소1", "휴대폰", "전화", "횟수"].map((h) => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
+                              <tr>{["최근출고일", "수화주명", "주소1", "휴대폰", "전화", "횟수", "채우기"].map((h) => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
                             </thead>
                             <tbody>
                               {prevShips.map((s, i) => (
-                                <tr key={i} className="cursor-pointer border-t border-slate-200 hover:bg-blue-50" onClick={() => { setShip1((prev) => ({ ...prev, name: s.name, addr: s.addr, mobile: s.mobile, phone: s.phone })); setPrevShipOpen(false); }}>
+                                <tr key={i} className="border-t border-slate-200 hover:bg-blue-50">
                                   <td className="px-3 py-2 tabular-nums">{s.lastDate}</td>
                                   <td className="px-3 py-2 truncate">{s.name}</td>
                                   <td className="px-3 py-2 truncate">{s.addr}</td>
                                   <td className="px-3 py-2 tabular-nums">{s.mobile}</td>
                                   <td className="px-3 py-2 tabular-nums">{s.phone}</td>
                                   <td className="px-3 py-2 tabular-nums">{s.count}</td>
+                                  <td className="px-2 py-1">
+                                    <div className="flex gap-1">
+                                      <button type="button" className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs hover:bg-slate-100" onClick={() => { setShip1((prev) => ({ ...prev, name: s.name, addr: s.addr, mobile: s.mobile, phone: s.phone })); setPrevShipOpen(false); }}>배송지1</button>
+                                      <button type="button" className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs hover:bg-slate-100" onClick={() => { setTwoShip(true); setShip2((prev) => ({ ...prev, name: s.name, addr: s.addr, mobile: s.mobile, phone: s.phone })); setPrevShipOpen(false); }}>배송지2</button>
+                                    </div>
+                                  </td>
                                 </tr>
                               ))}
                             </tbody>
