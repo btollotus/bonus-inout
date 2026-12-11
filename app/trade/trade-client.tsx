@@ -17,6 +17,7 @@ type PartnerRow = {
   ship_to_name: string | null; ship_to_address1: string | null;
   ship_to_mobile: string | null; ship_to_phone: string | null;
   sub_place_no: string | null;
+  memo?: string | null;
 };
 type PartnerShippingHistoryRow = {
   id: string; partner_id: string; ship_to_name: string | null;
@@ -775,6 +776,11 @@ function ShipBlock({ s1, setS1, s2, setS2, two, setTwo, prefix, inpClass }: {
 // ─────────────────────── Main Component ───────────────────────
 export default function TradeClient({ role = "ADMIN" }: { role?: string }) {
   const isSubAdmin = role === "SUBADMIN";
+  const isAdmin = role === "ADMIN";
+  const [partnerMemoEditing, setPartnerMemoEditing] = useState(false);
+  const [partnerMemoDraft, setPartnerMemoDraft] = useState("");
+  const [partnerMemoSaving, setPartnerMemoSaving] = useState(false);
+  const partnerMemoSavingRef = useRef(false);
   const supabase = useMemo(() => createClient(), []);
   const { session: pinSession, isValid: isPinValid, login: pinLogin } = usePinSession();
   const [showDeletePinModal, setShowDeletePinModal] = useState(false);
@@ -1054,6 +1060,10 @@ const [toYMD, setToYMD] = useState(addDays(todayYMD(), 15));
     setShip2(emptyShip()); setTwoShip(false); setToTouched(false);
   }, [selectedPartner?.id]); // eslint-disable-line
 
+  useEffect(() => {
+    setPartnerMemoEditing(false); setPartnerMemoDraft("");
+  }, [selectedPartner?.id]);
+
   const orderTotals = useMemo(() => lines.reduce((acc, l) => { const r = calcLineAmounts(l.qty, l.unit, l.total_incl_vat); return { supply: acc.supply + r.supply, vat: acc.vat + r.vat, total: acc.total + r.total }; }, { supply: 0, vat: 0, total: 0 }), [lines]);
   const editOrderTotals = useMemo(() => eLines.reduce((acc, l) => { const r = calcLineAmounts(l.qty, l.unit, l.total_incl_vat); return { supply: acc.supply + r.supply, vat: acc.vat + r.vat, total: acc.total + r.total }; }, { supply: 0, vat: 0, total: 0 }), [eLines]);
   const ledgerSplit = useMemo(() => splitVatFromTotalFlexible(amountStr, vatFree), [amountStr, vatFree]);
@@ -1166,7 +1176,7 @@ const [toYMD, setToYMD] = useState(addDays(todayYMD(), 15));
    setMsg(null);
     try {
       const { data, error } = await supabase.from("partners")
-        .select("id,name,business_no,sub_place_no,ceo_name,biz_type,biz_item,phone,address1,is_pinned,pin_order,partner_type,group_name,ship_to_name,ship_to_address1,ship_to_mobile,ship_to_phone")
+        .select("id,name,business_no,sub_place_no,ceo_name,biz_type,biz_item,phone,address1,is_pinned,pin_order,partner_type,group_name,ship_to_name,ship_to_address1,ship_to_mobile,ship_to_phone,memo")
         .order("is_pinned", { ascending: false }).order("pin_order", { ascending: true }).order("name", { ascending: true }).limit(500);
       if (error) {
         // AbortError는 정상적인 언마운트로 인한 취소 — 무시
@@ -1488,6 +1498,23 @@ const [toYMD, setToYMD] = useState(addDays(todayYMD(), 15));
     setPartners((prev) => prev.map((x) => (x.id === p.id ? { ...x, is_pinned: !(p.is_pinned ?? false) } : x)));
   }
 
+  async function savePartnerMemo() {
+    if (!selectedPartner || !isAdmin) return;
+    if (partnerMemoSavingRef.current) return;
+    partnerMemoSavingRef.current = true; setPartnerMemoSaving(true);
+    try {
+      const memo = normText(partnerMemoDraft);
+      const targetId = selectedPartner.id;
+      const { error } = await supabase.from("partners").update({ memo }).eq("id", targetId);
+      if (error) { setMsg("메모 저장 실패: " + error.message); return; }
+      setPartners((prev) => prev.map((x) => (x.id === targetId ? { ...x, memo } : x)));
+      setSelectedPartner((prev) => (prev && prev.id === targetId ? { ...prev, memo } : prev));
+      setPartnerMemoEditing(false);
+    } finally {
+      partnerMemoSavingRef.current = false; setPartnerMemoSaving(false);
+    }
+  }
+
   async function openPartnerEdit() {
     if (!selectedPartner) return setMsg("왼쪽에서 거래처를 먼저 선택하세요.");
     setEP_name(selectedPartner.name ?? ""); setEP_businessNo(selectedPartner.business_no ?? "");
@@ -1511,7 +1538,7 @@ const [toYMD, setToYMD] = useState(addDays(todayYMD(), 15));
     const nextShip = { ship_to_name: normText(shipEdit.name), ship_to_address1: normText(shipEdit.addr), ship_to_mobile: normText(shipEdit.mobile), ship_to_phone: normText(shipEdit.phone) };
     const prevShip = { ship_to_name: normText(selectedPartner.ship_to_name), ship_to_address1: normText(selectedPartner.ship_to_address1), ship_to_mobile: normText(selectedPartner.ship_to_mobile), ship_to_phone: normText(selectedPartner.ship_to_phone) };
     const shippingChanged = JSON.stringify(prevShip) !== JSON.stringify(nextShip);
-    const { data: updated, error: uErr } = await supabase.from("partners").update({ name, business_no: normText(ep_businessNo), sub_place_no: normText(ep_subPlaceNo), ceo_name: normText(ep_ceo), phone: normText(ep_phone), address1: normText(ep_address1), biz_type: normText(ep_bizType), biz_item: normText(ep_bizItem), partner_type: ep_partnerType, ...nextShip }).eq("id", selectedPartner.id).select("id,name,business_no,sub_place_no,ceo_name,biz_type,biz_item,phone,address1,is_pinned,pin_order,partner_type,group_name,ship_to_name,ship_to_address1,ship_to_mobile,ship_to_phone").single();
+    const { data: updated, error: uErr } = await supabase.from("partners").update({ name, business_no: normText(ep_businessNo), sub_place_no: normText(ep_subPlaceNo), ceo_name: normText(ep_ceo), phone: normText(ep_phone), address1: normText(ep_address1), biz_type: normText(ep_bizType), biz_item: normText(ep_bizItem), partner_type: ep_partnerType, ...nextShip }).eq("id", selectedPartner.id).select("id,name,business_no,sub_place_no,ceo_name,biz_type,biz_item,phone,address1,is_pinned,pin_order,partner_type,group_name,ship_to_name,ship_to_address1,ship_to_mobile,ship_to_phone,memo").single();
     if (uErr) return setMsg(uErr.message);
     if (shippingChanged) {
       const { error: hErr } = await supabase.from("partner_shipping_history").insert({ partner_id: selectedPartner.id, ...nextShip });
@@ -3543,6 +3570,29 @@ if (woSubNameVal) {
 }}>선택 해제</button>
               <button className={`${btn} flex-1`} onClick={loadTrades}>조회 갱신</button>
             </div>
+            {selectedPartner ? (
+              <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 p-3">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <div className="text-sm font-semibold text-amber-900">거래처 특이사항</div>
+                  {isAdmin && !partnerMemoEditing ? (
+                    <button className={btn} onClick={() => { setPartnerMemoDraft(selectedPartner.memo ?? ""); setPartnerMemoEditing(true); }}>메모 수정</button>
+                  ) : null}
+                </div>
+                {partnerMemoEditing ? (
+                  <div className="space-y-2">
+                    <textarea className="w-full rounded-xl border border-amber-200 bg-white px-3 py-2 text-sm" rows={6} placeholder="예: 세금계산서 출고일 발행 / 자동발행 업체 등" value={partnerMemoDraft} onChange={(e) => setPartnerMemoDraft(e.target.value)} />
+                    <div className="flex gap-2">
+                      <button className={`${btn} flex-1`} onClick={() => setPartnerMemoEditing(false)} disabled={partnerMemoSaving}>취소</button>
+                      <button className={`${btnOn} flex-1`} onClick={savePartnerMemo} disabled={partnerMemoSaving}>{partnerMemoSaving ? "저장중..." : "저장"}</button>
+                    </div>
+                  </div>
+                ) : selectedPartner.memo ? (
+                  <div className="whitespace-pre-wrap break-words text-sm text-slate-800">{selectedPartner.memo}</div>
+                ) : (
+                  <div className="text-xs text-slate-500">등록된 특이사항이 없습니다.</div>
+                )}
+              </div>
+            ) : null}
           </div>
 
           {/* RIGHT */}
