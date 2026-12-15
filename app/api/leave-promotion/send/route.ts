@@ -10,17 +10,13 @@
 // created_at 은 DB default. reply_deadline 은 도달 확정 시 계산하므로 여기서 채우지 않는다.
 
 import { NextResponse } from 'next/server'
-import { randomBytes } from 'crypto'
 import { requireAdmin } from '@/lib/auth/require-admin'
 import { todayKST } from '@/lib/utils/date'
-import { isEmployed } from '@/lib/leave/calcRemaining'
-import { buildStage1Email } from '@/lib/leave/promotionTemplate'
 import {
-  EMAIL_RE, UUID_RE, adminLabel, loadEmployee, loadLeaveStatus, promoContact,
-  sendResendEmail, serviceClient, siteUrl, textToHtml,
+  EMAIL_RE, UUID_RE, adminLabel, loadEmployee, loadLeaveStatus, serviceClient, siteUrl,
 } from '@/lib/leave/promoServer'
-
-const LINK_LABEL = '통보 내용 확인 및 사용계획 제출'
+// 검증·발송 순서는 자동 발송(cron)과 공용 — lib/leave/stage1Send.ts
+import { legalStage1Errors, loadPrevLegalStage1, rootNoticeId, sendStage1Notice } from '@/lib/leave/stage1Send'
 
 export async function POST(req: Request) {
   const auth = await requireAdmin()
@@ -55,83 +51,31 @@ export async function POST(req: Request) {
 
     let parentNoticeId: string | null = null
     if (mode === 'legal') {
-      const errors: string[] = []
-      if (today < `${leaveYear}-07-01` || today > `${leaveYear}-07-10`) {
-        errors.push(`법정 1차 촉구 기간(${leaveYear}-07-01 ~ ${leaveYear}-07-10)이 아닙니다. (오늘 ${today})`)
-      }
-      if (!isEmployed(emp.resign_date, today)) errors.push('재직 중인 직원이 아닙니다.')
-      if (emp.leave_exempt) errors.push('연차 적용 제외(leave_exempt) 직원입니다.')
-      if (!emp.email?.trim()) errors.push('직원 이메일이 없습니다.')
-      if (!(status.remaining > 0)) errors.push(`잔여 연차가 없습니다. (잔여 ${status.remaining}일)`)
+      const errors = legalStage1Errors(emp, status, leaveYear, today)
       if (errors.length) return NextResponse.json({ ok: false, error: errors.join(' / '), errors }, { status: 400 })
 
       // 기존 legal 1차 통보 확인 → 도달 건이 있으면 거부, 없으면 최초 통보에 연결(재발송)
-      const { data: prev, error: prevErr } = await sb
-        .from('leave_promotion_notices')
-        .select('id, parent_notice_id, received_at, created_at')
-        .eq('employee_id', emp.id).eq('leave_year', leaveYear).eq('stage', 1).eq('mode', 'legal')
-        .order('created_at', { ascending: true })
-      if (prevErr) throw new Error(prevErr.message)
-      if ((prev || []).some((n) => n.received_at)) {
+      const prev = await loadPrevLegalStage1(sb, emp.id, leaveYear)
+      if (prev.some((n) => n.received_at)) {
         return NextResponse.json({ ok: false, error: '이미 도달(수령 확인 또는 종이 교부)된 1차 통보가 있습니다.' }, { status: 400 })
       }
-      const root = (prev || []).find((n) => !n.parent_notice_id) ?? (prev || [])[0]
-      parentNoticeId = root?.id ?? null
+      parentNoticeId = rootNoticeId(prev)
     }
 
-    const token = randomBytes(32).toString('hex')
-    const confirmUrl = `${base}/leave-notice/${token}`
-    const mail = buildStage1Email({
-      name: emp.name,
-      year: leaveYear,
-      baseDate: today,
-      grantedDays: status.granted,
-      usedDays: status.used,
-      remainingDays: status.remaining,
-      confirmUrl,
-      contact: promoContact(),
-    })
-    const subject = mode === 'test' ? `[테스트] ${mail.subject}` : mail.subject
     const to = mode === 'test' ? testEmail : emp.email!.trim()
     const sentBy = await adminLabel(sb, auth.userId)
 
-    // 1) pending 행 기록
-    const { data: inserted, error: insErr } = await sb
-      .from('leave_promotion_notices')
-      .insert({
-        employee_id: emp.id,
-        leave_year: leaveYear,
-        stage: 1,
-        mode,
-        remaining_days: status.remaining,
-        email_to: to,
-        email_subject: subject,
-        email_body: mail.body,
-        send_status: 'pending',
-        confirm_token: token,
-        sent_by: sentBy,
-        parent_notice_id: parentNoticeId,
-      })
-      .select('id')
-      .single()
-    if (insErr || !inserted) throw new Error(insErr?.message || '통보 기록 저장 실패')
-
-    // 2) 발송
-    const sent = await sendResendEmail({ to, subject, text: mail.body, html: textToHtml(mail.body, confirmUrl, LINK_LABEL) })
-
-    // 3) 결과 기록
-    const update = sent.ok
-      ? { send_status: 'sent', sent_at: new Date().toISOString(), provider_message_id: sent.id, send_error: null }
-      : { send_status: 'failed', send_error: sent.error.slice(0, 1000) }
-    const { error: updErr } = await sb.from('leave_promotion_notices').update(update).eq('id', inserted.id)
-    if (updErr) console.error('[leave-promotion/send] 결과 기록 오류:', updErr.message)
+    // pending 기록 → 발송 → 결과 기록 (lib/leave/stage1Send.ts)
+    const sent = await sendStage1Notice(sb, {
+      emp, status, leaveYear, mode, to, sentBy, parentNoticeId, today, base, logTag: 'leave-promotion/send',
+    })
 
     if (!sent.ok) {
-      return NextResponse.json({ ok: false, notice_id: inserted.id, error: `메일 발송 실패: ${sent.error}` }, { status: 502 })
+      return NextResponse.json({ ok: false, notice_id: sent.noticeId, error: `메일 발송 실패: ${sent.error}` }, { status: 502 })
     }
     return NextResponse.json({
-      ok: true, notice_id: inserted.id, mode, to, message_id: sent.id, resend: !!parentNoticeId,
-      result_saved: !updErr,
+      ok: true, notice_id: sent.noticeId, mode, to, message_id: sent.messageId, resend: !!parentNoticeId,
+      result_saved: sent.resultSaved,
     })
   } catch (e) {
     console.error('[leave-promotion/send] 오류:', e)

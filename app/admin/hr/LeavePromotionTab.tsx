@@ -190,6 +190,15 @@ export default function LeavePromotionTab() {
     supabase.auth.getUser().then(({ data }) => setAdminEmail(data?.user?.email ?? ''))
   }, [supabase])
 
+  // 1차 자동 발송(cron) 상태 — 서버 환경변수 LEAVE_PROMO_AUTO_SEND (읽기 전용 표시)
+  const [autoSend, setAutoSend] = useState<boolean | null>(null)
+  useEffect(() => {
+    fetch('/api/leave-promotion/auto-send-status')
+      .then((r) => r.json())
+      .then((j) => setAutoSend(j?.ok ? !!j.enabled : null))
+      .catch(() => setAutoSend(null))
+  }, [])
+
   useEffect(() => {
     let active = true
     async function load() {
@@ -395,7 +404,12 @@ export default function LeavePromotionTab() {
             {years.map((y) => <option key={y} value={y}>{y}년</option>)}
           </select>
           <button type="button" onClick={reload} className="text-xs px-2 py-1 rounded-md border border-gray-300 bg-white hover:bg-gray-50">새로고침</button>
-          <span className="text-xs text-gray-500">자동 발송 없음 — 모든 발송은 버튼 클릭으로만</span>
+          <span
+            className={`text-xs px-2 py-0.5 rounded-md border ${autoSend ? 'border-green-300 bg-green-50 text-green-700' : 'border-gray-300 bg-white text-gray-600'}`}
+            title="7/1~7/10 매일 09:00(KST) 법정 1차 자동 발송. 2차는 자동 발송 없음"
+          >
+            자동 발송: {autoSend === null ? '확인 불가' : autoSend ? '켜짐' : '꺼짐'} (LEAVE_PROMO_AUTO_SEND)
+          </span>
         </div>
 
         {/* 법정 시기 안내 */}
