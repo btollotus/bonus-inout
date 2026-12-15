@@ -222,12 +222,16 @@ const [signaturePreview, setSignaturePreview] = useState<string | null>(null)
     for (const b of (balList || [])) balMap[b.employee_id] = b
 
     const { data: reqList } = await supabase.from('leave_requests')
-      .select('employee_id, leave_type').gte('leave_date', yearStart).lte('leave_date', yearEnd)
+      .select('employee_id, user_id, leave_type').gte('leave_date', yearStart).lte('leave_date', yearEnd)
+    const authToEmpMap: Record<string, string> = {}
+    for (const e of employees) { if (e.auth_user_id) authToEmpMap[e.auth_user_id] = e.id }
     const usedMap: Record<string, number> = {}
     for (const r of (reqList || [])) {
+      const eid = r.employee_id ?? authToEmpMap[r.user_id]
+      if (!eid) continue
       const t = r.leave_type?.toUpperCase()
       const days = (t==='ANNUAL'||t==='FRIDAY_OFF') ? 1 : (t==='HALF_AM'||t==='HALF_PM') ? 0.5 : 0
-      usedMap[r.employee_id] = (usedMap[r.employee_id] || 0) + days
+      usedMap[eid] = (usedMap[eid] || 0) + days
     }
 
     if (admin) {
@@ -235,7 +239,7 @@ const [signaturePreview, setSignaturePreview] = useState<string | null>(null)
         if (!e.hire_date || e.leave_exempt) continue
         const legalDays = calcCompanyLeaveDays(e.hire_date, leaveYear, e.leave_career_start_year)
         const bal = balMap[e.id]
-        const usedNow = bal?.used_days ?? usedMap[e.id] ?? 0
+        const usedNow = usedMap[e.id] ?? bal?.used_days ?? 0
         if (!bal) {
           const { data: ins } = await supabase.from('leave_balance').insert({
             employee_id: e.id, user_id: e.auth_user_id, year: leaveYear,
@@ -257,10 +261,10 @@ const [signaturePreview, setSignaturePreview] = useState<string | null>(null)
       const bal = balMap[e.id]
       const legalDays = calcCompanyLeaveDays(e.hire_date, leaveYear, e.leave_career_start_year)
       const total = bal?.total_granted ?? legalDays
-      const used = bal?.used_days ?? (usedMap[e.id] || 0)
+      const used = usedMap[e.id] ?? (bal?.used_days ?? 0)
       map[e.id] = {
         total_days: total, used_days: used,
-        remaining_days: bal?.remaining_days ?? Math.max(0, total - used),
+        remaining_days: Math.max(0, total - used),
         manual_override: bal?.manual_override ?? false,
         override_reason: bal?.override_reason ?? '',
       }
