@@ -9,6 +9,7 @@ import {
   NOTICE_COLUMNS, TOKEN_RE, clientMeta, fmtKSTDateTime, markReceivedIfEmpty, serviceClient,
   verifyPinWithLock, type NoticeRecord,
 } from '@/lib/leave/promoServer'
+import { markReceivedOnlyIfEmpty } from '@/lib/leave/stage2Server'
 
 export const dynamic = 'force-dynamic'
 
@@ -55,7 +56,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
       return NextResponse.json({ ok: true, already: true, confirmed_at: fmtKSTDateTime(again?.confirmed_at), reply_deadline: again?.reply_deadline ?? null })
     }
 
-    const recv = await markReceivedIfEmpty(sb, notice.id, confirmedAt, 'pin_confirm')
+    // 2차 통보는 회신 기한 없이 도달만 기록
+    const recv = notice.stage === 2
+      ? await markReceivedOnlyIfEmpty(sb, notice.id, confirmedAt, 'pin_confirm')
+      : await markReceivedIfEmpty(sb, notice.id, confirmedAt, 'pin_confirm')
     if (recv.error) throw new Error(recv.error)
 
     const { data: after } = await sb.from('leave_promotion_notices').select('reply_deadline').eq('id', notice.id).maybeSingle()

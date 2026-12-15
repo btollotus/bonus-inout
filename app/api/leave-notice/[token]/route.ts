@@ -44,6 +44,18 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
     if (repErr) throw new Error(repErr.message)
     const latest = replies?.[0] ?? null
 
+    // 2차 통보: 회사 지정 사용일 (본인 통보의 지정 내용만)
+    let designated: { plan: unknown; designated_days: number } | null = null
+    if (notice.stage === 2) {
+      const { data: d2, error: d2Err } = await sb
+        .from('leave_promotion_notices')
+        .select('designated_plan, designated_days')
+        .eq('id', notice.id)
+        .maybeSingle()
+      if (d2Err) throw new Error(d2Err.message)
+      designated = { plan: d2?.designated_plan ?? [], designated_days: Number(d2?.designated_days ?? 0) }
+    }
+
     // 사용계획 선택 가능 기간(오늘 ~ 연도 말)의 공휴일 목록 — 화면 달력 표시·선택 차단용 (최종 검증은 reply API)
     const today = todayKST()
     const yearEnd = `${notice.leave_year}-12-31`
@@ -76,6 +88,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
         submitted_via: latest.submitted_via,
         submitted_at: fmtKSTDateTime(latest.submitted_at),
       } : null,
+      designated,
       holidays,
       today,
     }, { headers: NO_STORE })

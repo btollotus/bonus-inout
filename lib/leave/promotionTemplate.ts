@@ -81,25 +81,53 @@ export function buildStage1Email(p: {
   return { subject, body }
 }
 
+// 2차 지정 통보의 사용일 단위 표기 (planValidation 의 PlanUnit 과 같은 값)
+export type DesignatedItem = { date: string; unit: 'FULL' | 'AM' | 'PM' }
+const UNIT_TEXT: Record<DesignatedItem['unit'], string> = { FULL: '종일', AM: '오전 반차', PM: '오후 반차' }
+
+// 2차: 사용일 지정 통보 (근로기준법 제61조 제1항 제2호)
 export function buildStage2Email(p: {
   name: string
   year: number
-  designatedDates: string[] // YYYY-MM-DD 목록
+  stage1Date: string            // 1차 촉구일 (YYYY-MM-DD, KST)
+  remainingDays: number         // 현재 미사용 연차
+  employeeDesignatedDays: number // 근로자가 사용시기를 지정한 미사용 연차
+  designatedDays: number        // 회사 지정 대상 연차
+  plan: DesignatedItem[]        // 회사 지정 사용일
+  confirmUrl?: string           // 없으면 {{CONFIRM_URL}}
+  contact?: PromotionContact
 }): PromotionEmail {
-  const subject = `[연차 사용일 지정 통보] ${p.name}님 ${p.year}년 연차 사용일 안내`
-  const dates = [...p.designatedDates].sort()
+  const d = fmtDays(p.designatedDays)
+  const subject = `[연차 사용일 지정 통보] ${p.name}님 ${p.year}년 미사용 연차 ${d}일`
+  const items = [...p.plan].sort((a, b) => a.date.localeCompare(b.date))
   const body = [
     `${p.name}님, 안녕하세요.`,
     ``,
-    `${p.year}년 미사용 연차에 대하여 사용 시기 지정 촉구 후 정해진 기한 내에 사용 시기 통보가 없어, 근로기준법 제61조에 따라 회사가 아래와 같이 연차 사용일을 지정하여 통보합니다.`,
+    `${COMPANY_NAME}는 근로기준법 제61조 제1항 제2호에 따라 사용시기가 지정되지 않은 미사용 연차유급휴가의 사용일을 아래와 같이 지정하여 통보합니다.`,
     ``,
-    `■ 지정 사용일 (${dates.length}일)`,
-    ...dates.map((d) => `  - ${fmtDateWithWeekday(d)}`),
+    `■ 연차 사용촉진 현황`,
+    `- 대상 연도: ${p.year}년`,
+    `- 1차 촉구일: ${p.stage1Date}`,
+    `- 현재 미사용 연차: ${fmtDays(p.remainingDays)}일`,
+    `- 근로자가 사용시기를 지정한 미사용 연차: ${fmtDays(p.employeeDesignatedDays)}일`,
+    `- 회사 지정 대상 연차: ${d}일`,
+    `- 사용 기한: ${p.year}년 12월 31일`,
     ``,
-    `아래 링크에서 본 통보 내용을 확인해 주시기 바랍니다.`,
-    `[확인했습니다] ${CONFIRM_URL_PLACEHOLDER}`,
+    `■ 회사 지정 연차 사용일`,
+    ...items.map((i) => `${fmtDateWithWeekday(i.date)} · ${UNIT_TEXT[i.unit]}`),
+    `합계: ${d}일`,
     ``,
-    `발신: 주식회사 보누스메이트`,
+    `위에 지정된 휴가일은 유급휴가일입니다. 해당 휴가시간 동안에는 출근하거나 업무를 수행하지 마시고 자유롭게 휴가를 사용하시기 바랍니다.`,
+    `회사는 지정된 휴가시간 동안 근로를 요청하거나 근로제공을 수령하지 않을 예정입니다.`,
+    `회사가 근로기준법 제61조에 따른 사용촉진 절차를 적법하게 이행하고 휴가 사용을 보장하였음에도 근로자가 휴가를 사용하지 않아 소멸한 경우에는 관계 법령에 따라 미사용 연차유급휴가에 대한 보상 의무가 면제될 수 있습니다.`,
+    `지정된 휴가일에 변경이 필요한 사정이 있는 경우에는 사전에 회사 담당자와 협의해 주시기 바랍니다.`,
+    ``,
+    `아래 링크에서 본 통보 내용의 수령을 확인해 주시기 바랍니다.`,
+    `[통보 내용 수령 확인] ${p.confirmUrl || CONFIRM_URL_PLACEHOLDER}`,
+    ``,
+    `수령 확인은 통보 내용을 받았다는 사실을 확인하기 위한 것으로, 근로자의 법정 권리를 포기한다는 의미가 아닙니다.`,
+    ``,
+    ...contactLines(p.contact),
   ].join('\n')
   return { subject, body }
 }

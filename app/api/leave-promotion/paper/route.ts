@@ -8,6 +8,7 @@
 import { NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/auth/require-admin'
 import { UUID_RE, markReceivedIfEmpty, serviceClient } from '@/lib/leave/promoServer'
+import { markReceivedOnlyIfEmpty } from '@/lib/leave/stage2Server'
 
 const LOCAL_DT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/
 
@@ -68,7 +69,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: '이미 종이 교부가 등록된 통보입니다.' }, { status: 409 })
     }
 
-    const recv = await markReceivedIfEmpty(sb, noticeId, deliveredISO, 'paper')
+    // 2차 통보는 회신 기한 없이 도달만 기록
+    const recv = notice.stage === 2
+      ? { ...(await markReceivedOnlyIfEmpty(sb, noticeId, deliveredISO, 'paper')), deadline: null, holidaySource: null }
+      : await markReceivedIfEmpty(sb, noticeId, deliveredISO, 'paper')
     if (recv.error) throw new Error(recv.error)
 
     return NextResponse.json({

@@ -51,6 +51,7 @@ export default function LeaveNoticeClient({ token }: { token: string }) {
   const [loadError, setLoadError] = useState('')
   const [notice, setNotice] = useState<NoticeView | null>(null)
   const [latestPlan, setLatestPlan] = useState<LatestPlan>(null)
+  const [designated, setDesignated] = useState<{ plan: PlanItem[]; designated_days: number } | null>(null) // 2차 통보
   const [today, setToday] = useState('')
   const [holidays, setHolidays] = useState<Set<string>>(new Set())
 
@@ -77,6 +78,7 @@ export default function LeaveNoticeClient({ token }: { token: string }) {
       if (!json.ok) { setLoadError(json.error || '조회 실패'); return }
       setNotice(json.notice)
       setLatestPlan(json.latest_plan)
+      setDesignated(json.designated ? { plan: Array.isArray(json.designated.plan) ? json.designated.plan : [], designated_days: Number(json.designated.designated_days) || 0 } : null)
       setToday(json.today)
       setHolidays(new Set<string>(Array.isArray(json.holidays) ? json.holidays : []))
       setCalYM((prev) => prev ?? { y: Number(json.today.slice(0, 4)), m: Number(json.today.slice(5, 7)) })
@@ -211,11 +213,13 @@ export default function LeaveNoticeClient({ token }: { token: string }) {
               ? <>확인됨 ({notice.received_at}, {notice.received_via === 'paper' ? '종이 교부' : '수령 확인'})</>
               : <span className="text-gray-500">아직 수령 확인 전</span>}
           </div>
+          {notice.stage === 1 && (
           <div className="text-gray-700">
             회신 기한: {notice.reply_deadline
               ? <span className={deadlinePassed ? 'text-red-600 font-semibold' : 'font-semibold'}>{notice.reply_deadline}{deadlinePassed ? ' (지남)' : ''}</span>
               : <span className="text-gray-500">수령 확인 후 계산됩니다</span>}
           </div>
+          )}
           <div className="text-gray-700">현재 잔여 연차: <span className="font-semibold">{fmtDays(notice.current_remaining)}일</span></div>
         </div>
 
@@ -253,6 +257,19 @@ export default function LeaveNoticeClient({ token }: { token: string }) {
           )}
           {confirmMsg && <div className="text-sm text-gray-700">{confirmMsg}</div>}
         </div>
+
+        {/* 2차: 회사 지정 연차 사용일 */}
+        {notice.stage === 2 && designated && (
+          <div className="bg-white rounded-xl border border-gray-200 p-4 text-sm space-y-2">
+            <div className="font-bold text-gray-900">회사 지정 연차 사용일 ({fmtDays(designated.designated_days)}일)</div>
+            <ul className="list-disc pl-5 text-gray-800">
+              {[...designated.plan].sort((a, b) => a.date.localeCompare(b.date)).map((p) => (
+                <li key={p.date}>{p.date} ({WEEKDAYS[new Date(p.date + 'T00:00:00Z').getUTCDay()]}) · {PLAN_UNIT_LABEL[p.unit] ?? p.unit}</li>
+              ))}
+            </ul>
+            <p className="text-xs text-gray-500">지정된 휴가일에 변경이 필요한 사정이 있는 경우에는 사전에 회사 담당자와 협의해 주시기 바랍니다.</p>
+          </div>
+        )}
 
         {/* 제출한 계획 */}
         {latestPlan && (
