@@ -1,8 +1,23 @@
 // lib/leave/promotionTemplate.ts
 // 연차 사용촉진(근로기준법 제61조) 통보 메일 제목·본문 템플릿.
-// 확인 링크는 {{CONFIRM_URL}} 플레이스홀더로만 둔다 (3단계 발송 시 실제 URL로 치환).
+// 확인 링크: 발송 시 서버에서 NEXT_PUBLIC_SITE_URL + /leave-notice/{confirm_token} 을 넘긴다.
+// 미리보기 등 링크가 없을 때는 {{CONFIRM_URL}} 플레이스홀더로 표시된다.
 
 export const CONFIRM_URL_PLACEHOLDER = '{{CONFIRM_URL}}'
+
+// 발신 정보 — 담당자·연락처는 서버 환경변수 LEAVE_PROMO_CONTACT_NAME / LEAVE_PROMO_CONTACT_PHONE 에서 넘긴다.
+export const COMPANY_NAME = '주식회사 보누스메이트'
+
+export type PromotionContact = { name?: string | null; phone?: string | null }
+
+function contactLines(contact?: PromotionContact): string[] {
+  const lines = [COMPANY_NAME]
+  const n = contact?.name?.trim()
+  const p = contact?.phone?.trim()
+  if (n) lines.push(`담당자: ${n}`)
+  if (p) lines.push(`연락처: ${p}`)
+  return lines
+}
 
 // YYYY-MM-DD 문자열에 n일을 더한 YYYY-MM-DD 반환 (달력 날짜 계산만, 시간대 영향 없음)
 export function addDaysYMD(ymd: string, n: number): string {
@@ -24,29 +39,44 @@ function fmtDateWithWeekday(ymd: string): string {
 
 export type PromotionEmail = { subject: string; body: string }
 
+// 1차: 사용시기 지정 촉구 (근로기준법 제61조 제1항 제1호)
+// 회신 기한은 도달(수령) 시점부터 계산하므로 본문에 고정 날짜를 쓰지 않는다.
 export function buildStage1Email(p: {
   name: string
   year: number
+  baseDate: string       // 산정 기준일 = 발송일 (YYYY-MM-DD, KST)
+  grantedDays: number
+  usedDays: number
   remainingDays: number
-  replyDeadline: string // YYYY-MM-DD (KST)
+  confirmUrl?: string    // 없으면 {{CONFIRM_URL}}
+  contact?: PromotionContact
 }): PromotionEmail {
   const n = fmtDays(p.remainingDays)
   const subject = `[연차 사용시기 지정 촉구] ${p.name}님 ${p.year}년 잔여 연차 ${n}일`
   const body = [
     `${p.name}님, 안녕하세요.`,
     ``,
-    `근로기준법 제61조(연차 유급휴가의 사용 촉진)에 따라 미사용 연차의 사용 시기 지정을 요청드립니다.`,
+    `${COMPANY_NAME}는 근로기준법 제61조 제1항 제1호에 따라 미사용 연차유급휴가의 사용시기 지정을 아래와 같이 촉구합니다.`,
     ``,
-    `■ 대상 연도: ${p.year}년`,
-    `■ 잔여 연차: ${n}일`,
-    `■ 사용 기한: ${p.year}-12-31`,
+    `■ 연차유급휴가 현황`,
+    `- 대상 연도: ${p.year}년`,
+    `- 산정 기준일: ${p.baseDate}`,
+    `- 부여 연차: ${fmtDays(p.grantedDays)}일`,
+    `- 사용 연차: ${fmtDays(p.usedDays)}일`,
+    `- 미사용 연차: ${n}일`,
+    `- 사용 기한: ${p.year}년 12월 31일`,
     ``,
-    `본 메일 수신 후 10일 이내(${p.replyDeadline})에 사용 시기를 정하여 회사에 통보해 주시기 바랍니다. 통보하지 않으면 회사가 사용일을 지정하여 통보하며, 지정일에 사용하지 않은 연차는 근로기준법 제61조에 따라 소멸하고 보상되지 않습니다.`,
+    `본 통보를 받은 날부터 10일 이내에 미사용 연차유급휴가의 사용시기를 정하여 회사에 통보해 주시기 바랍니다.`,
+    `기한 내에 사용시기를 통보하지 않은 연차유급휴가에 대해서는 근로기준법 제61조 제1항 제2호에 따라 회사가 사용시기를 정하여 서면으로 통보할 예정입니다.`,
+    `회사가 법정 사용촉진 절차를 적법하게 이행하고 연차 사용을 보장하였음에도 근로자가 휴가를 사용하지 않아 소멸한 경우에는 관계 법령에 따라 미사용 연차유급휴가에 대한 보상 의무가 면제될 수 있습니다.`,
     ``,
-    `아래 링크에서 본 통보 내용을 확인하고 사용 계획을 회신해 주시기 바랍니다.`,
-    `[확인했습니다] ${CONFIRM_URL_PLACEHOLDER}`,
+    `아래 링크에서 본 통보의 수령을 확인하고 연차 사용계획을 제출해 주시기 바랍니다.`,
+    `[통보 내용 확인 및 사용계획 제출] ${p.confirmUrl || CONFIRM_URL_PLACEHOLDER}`,
     ``,
-    `발신: 주식회사 보누스메이트`,
+    `수령 확인은 연차 사용계획 제출 또는 미사용 연차수당에 대한 권리 포기를 의미하지 않습니다.`,
+    `연차일수에 차이가 있거나 사용계획 제출에 어려움이 있는 경우 회사 담당자에게 문의해 주시기 바랍니다.`,
+    ``,
+    ...contactLines(p.contact),
   ].join('\n')
   return { subject, body }
 }
@@ -65,9 +95,6 @@ export function buildStage2Email(p: {
     ``,
     `■ 지정 사용일 (${dates.length}일)`,
     ...dates.map((d) => `  - ${fmtDateWithWeekday(d)}`),
-    ``,
-    `지정일에 출근하시더라도 회사는 근로를 제공받지 않으며, 해당 연차는 사용한 것으로 처리됩니다.`,
-    `지정일에 사용하지 않은 연차는 근로기준법 제61조에 따라 소멸하고 보상되지 않습니다.`,
     ``,
     `아래 링크에서 본 통보 내용을 확인해 주시기 바랍니다.`,
     `[확인했습니다] ${CONFIRM_URL_PLACEHOLDER}`,

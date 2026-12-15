@@ -35,6 +35,7 @@ export async function proxy(req: NextRequest) {
     pathname.startsWith("/reset-password") ||
     pathname.startsWith("/unauthorized") ||
     pathname.startsWith("/auth/") ||
+    pathname.startsWith("/leave-notice/") ||
     pathname.startsWith("/_next") ||
     pathname.startsWith("/api/") ||
     pathname.match(/\.(png|jpg|jpeg|gif|svg|ico|webp)$/) !== null ||

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/browser";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
-const HIDE_NAV_PATHS = ["/login", "/accept-invite", "/reset-password"];
+const HIDE_NAV_PATHS = ["/login", "/accept-invite", "/reset-password", "/leave-notice"];
 
 type NewWoNotification = {
   id: string;
