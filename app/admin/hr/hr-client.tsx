@@ -7,8 +7,9 @@ import EmployeesPage from "@/app/admin/employees/page";
 import PayrollPage from "@/app/admin/payroll/page";
 import OfficeLocationClient from "@/app/admin/office-location/office-location-client";
 import AttendanceAdminClient from "@/app/admin/attendance/attendance-admin-client";
+import LeavePromotionTab from "@/app/admin/hr/LeavePromotionTab";
 
-type Tab = "EMPLOYEES" | "PAYROLL" | "OFFICE" | "ATTENDANCE";
+type Tab = "EMPLOYEES" | "PAYROLL" | "OFFICE" | "ATTENDANCE" | "LEAVE_PROMO";
 
 export default function HRClient() {
   const searchParams = useSearchParams();
@@ -55,6 +56,7 @@ export default function HRClient() {
     { key: "PAYROLL",   label: "💰 급여관리" },
     { key: "OFFICE",    label: "📍 회사위치" },
     { key: "ATTENDANCE",label: "🕐 출퇴근" },
+    { key: "LEAVE_PROMO", label: "📨 연차촉진" },
   ];
 
   return (
@@ -117,6 +119,7 @@ export default function HRClient() {
       {tab === "PAYROLL"   && <PayrollPage />}
       {tab === "OFFICE"    && <OfficeLocationClient />}
       {tab === "ATTENDANCE" && <AttendanceAdminClient />}
+      {tab === "LEAVE_PROMO" && <LeavePromotionTab />}
     </>
   );
 }
