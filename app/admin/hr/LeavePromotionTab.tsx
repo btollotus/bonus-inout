@@ -736,7 +736,8 @@ function ReplyDialog({ modal, year, today, onClose, onDone }: {
   const total = sumPlanDays(filled)
 
   async function save() {
-    const v = validatePlan(filled, { today, leaveYear: year, remainingDays: modal.remaining, existingDates: new Set() })
+    // 공휴일·기존 휴가 중복은 서버(admin-reply)에서 검증 — 화면에는 공휴일 목록이 없어 여기서는 통과시킴
+    const v = validatePlan(filled, { today, leaveYear: year, remainingDays: modal.remaining, existingDates: new Set(), isHoliday: () => false })
     if (v.length) { setErrs(v); return }
     setSaving(true); setErrs([])
     try {
@@ -768,7 +769,7 @@ function ReplyDialog({ modal, year, today, onClose, onDone }: {
       <div className="space-y-2">
         {items.map((it, idx) => (
           <div key={idx} className="flex items-center gap-2">
-            <input type="date" value={it.date} min={today} max={`${year}-12-31`}
+            <input type="date" value={it.date} min={addDaysYMD(today, 1)} max={`${year}-12-31`}
               onChange={(e) => setItems((p) => p.map((x, i) => i === idx ? { ...x, date: e.target.value } : x))}
               className="border border-gray-300 rounded-lg px-2 py-1 text-sm" />
             <select value={it.unit}

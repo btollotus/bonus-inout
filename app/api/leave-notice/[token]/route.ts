@@ -7,9 +7,10 @@
 import { NextResponse } from 'next/server'
 import { todayKST } from '@/lib/utils/date'
 import {
-  NOTICE_COLUMNS, TOKEN_RE, fmtKSTDateTime, loadEmployee, loadLeaveStatus, serviceClient,
+  NOTICE_COLUMNS, TOKEN_RE, fmtKSTDateTime, loadEmployee, loadHolidayChecker, loadLeaveStatus, serviceClient,
   type NoticeRecord,
 } from '@/lib/leave/promoServer'
+import { addDaysYMD } from '@/lib/leave/promotionTemplate'
 
 export const dynamic = 'force-dynamic'
 
@@ -43,6 +44,15 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
     if (repErr) throw new Error(repErr.message)
     const latest = replies?.[0] ?? null
 
+    // 사용계획 선택 가능 기간(오늘 ~ 연도 말)의 공휴일 목록 — 화면 달력 표시·선택 차단용 (최종 검증은 reply API)
+    const today = todayKST()
+    const yearEnd = `${notice.leave_year}-12-31`
+    const holidays: string[] = []
+    if (today <= yearEnd) {
+      const checker = await loadHolidayChecker(today, yearEnd)
+      for (let d = today; d <= yearEnd; d = addDaysYMD(d, 1)) if (checker.isHoliday(d)) holidays.push(d)
+    }
+
     return NextResponse.json({
       ok: true,
       notice: {
@@ -66,7 +76,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
         submitted_via: latest.submitted_via,
         submitted_at: fmtKSTDateTime(latest.submitted_at),
       } : null,
-      today: todayKST(),
+      holidays,
+      today,
     }, { headers: NO_STORE })
   } catch (e) {
     console.error('[leave-notice GET] 오류:', e)

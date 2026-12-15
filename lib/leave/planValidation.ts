@@ -2,8 +2,8 @@
 // 직원 연차 사용계획 검증 (순수 함수 — 서버 API와 화면 공용)
 //
 // 규칙
-// - 날짜는 오늘(KST) 이후(오늘 포함)이고 {leaveYear}-12-31 이하
-// - 토·일 불가
+// - 날짜는 오늘(KST) 다음 날부터 {leaveYear}-12-31 이하 (오늘 불가)
+// - 토·일, 공휴일 불가
 // - 같은 직원의 기존 leave_requests 날짜와 중복 불가
 // - 계획 안에서 같은 날짜 중복 불가
 // - 합계(FULL=1, AM/PM=0.5)는 현재 잔여일 이하. 일부 일수만 제출해도 허용 (최소 1건)
@@ -55,6 +55,7 @@ export function validatePlan(
     leaveYear: number
     remainingDays: number    // 현재 잔여일 (서버에서 다시 계산한 값)
     existingDates: Set<string> // 같은 직원의 기존 leave_requests.leave_date
+    isHoliday: (ymd: string) => boolean // 공휴일 판정 (서버: promoServer.loadHolidayChecker)
   },
 ): string[] {
   const errors: string[] = []
@@ -62,9 +63,10 @@ export function validatePlan(
   const seen = new Set<string>()
   if (plan.length === 0) errors.push('사용 날짜를 1개 이상 선택해 주세요.')
   for (const p of plan) {
-    if (p.date < ctx.today) errors.push(`${p.date}: 오늘(${ctx.today}) 이전 날짜는 선택할 수 없습니다.`)
+    if (p.date <= ctx.today) errors.push(`${p.date}: 오늘 이후 날짜만 선택할 수 있습니다.`)
     if (p.date > yearEnd) errors.push(`${p.date}: 사용 기한(${yearEnd})을 넘었습니다.`)
     if (isWeekendYMD(p.date)) errors.push(`${p.date}: 토·일은 선택할 수 없습니다.`)
+    else if (ctx.isHoliday(p.date)) errors.push(`${p.date}: 공휴일은 선택할 수 없습니다.`)
     if (ctx.existingDates.has(p.date)) errors.push(`${p.date}: 이미 등록된 휴가가 있는 날짜입니다.`)
     if (seen.has(p.date)) errors.push(`${p.date}: 같은 날짜가 중복되었습니다.`)
     seen.add(p.date)

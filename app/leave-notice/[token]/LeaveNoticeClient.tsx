@@ -52,6 +52,7 @@ export default function LeaveNoticeClient({ token }: { token: string }) {
   const [notice, setNotice] = useState<NoticeView | null>(null)
   const [latestPlan, setLatestPlan] = useState<LatestPlan>(null)
   const [today, setToday] = useState('')
+  const [holidays, setHolidays] = useState<Set<string>>(new Set())
 
   // 수령 확인
   const [confirmPin, setConfirmPin] = useState('')
@@ -77,6 +78,7 @@ export default function LeaveNoticeClient({ token }: { token: string }) {
       setNotice(json.notice)
       setLatestPlan(json.latest_plan)
       setToday(json.today)
+      setHolidays(new Set<string>(Array.isArray(json.holidays) ? json.holidays : []))
       setCalYM((prev) => prev ?? { y: Number(json.today.slice(0, 4)), m: Number(json.today.slice(5, 7)) })
     } catch {
       setLoadError('네트워크 오류로 조회하지 못했습니다.')
@@ -130,6 +132,7 @@ export default function LeaveNoticeClient({ token }: { token: string }) {
     // 화면에서 먼저 형식 검증 (기존 휴가 중복은 서버에서 확인)
     const errs = validatePlan(planItems, {
       today, leaveYear: notice.leave_year, remainingDays: notice.current_remaining, existingDates: new Set(),
+      isHoliday: (d) => holidays.has(d),
     })
     if (errs.length) { setReplyErrors(errs); return }
     if (!replyPin) { setReplyErrors(['PIN을 입력해 주세요.']); return }
@@ -276,7 +279,7 @@ export default function LeaveNoticeClient({ token }: { token: string }) {
               <>
                 {deadlinePassed && <div className="text-xs text-red-600">회신 기한({notice.reply_deadline})이 지났습니다. 제출은 가능하며 제출 시각이 기록됩니다.</div>}
                 <div className="text-xs text-gray-500">
-                  날짜를 누를 때마다 종일 → 오전 반차 → 오후 반차 → 선택 해제 순으로 바뀝니다. 잔여일 일부만 제출해도 됩니다. (토·일, 오늘 이전, {yearEnd} 이후 선택 불가)
+                  날짜를 누를 때마다 종일 → 오전 반차 → 오후 반차 → 선택 해제 순으로 바뀝니다. 잔여일 일부만 제출해도 됩니다. (오늘·지난 날짜, 토·일, 공휴일, {yearEnd} 이후 선택 불가)
                 </div>
 
                 <div className="flex items-center justify-between">
@@ -293,18 +296,22 @@ export default function LeaveNoticeClient({ token }: { token: string }) {
                   {Array.from({ length: firstDow }).map((_, i) => <div key={`b${i}`} />)}
                   {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((d) => {
                     const date = ymd(cal.y, cal.m, d)
-                    const disabled = date < today || date > yearEnd || isWeekendYMD(date)
+                    const isHol = holidays.has(date)
+                    const disabled = date <= today || date > yearEnd || isWeekendYMD(date) || isHol
                     const unit = plan[date]
                     return (
                       <button key={date} type="button" disabled={disabled} onClick={() => toggleDate(date)}
-                        className={`rounded-md py-2 border text-xs ${disabled
+                        title={isHol ? '공휴일' : undefined}
+                        className={`rounded-md py-2 border text-xs ${isHol
+                          ? 'text-red-400 border-transparent bg-red-50'
+                          : disabled
                           ? 'text-gray-300 border-transparent'
                           : unit === 'FULL' ? 'bg-indigo-600 text-white border-indigo-600'
                           : unit === 'AM' ? 'bg-sky-200 text-sky-900 border-sky-300'
                           : unit === 'PM' ? 'bg-cyan-200 text-cyan-900 border-cyan-300'
                           : 'border-gray-200 hover:bg-gray-50'}`}>
                         <div>{d}</div>
-                        <div className="text-[10px] leading-none h-3">{unit === 'FULL' ? '종일' : unit === 'AM' ? '오전' : unit === 'PM' ? '오후' : ''}</div>
+                        <div className="text-[10px] leading-none h-3">{isHol ? '공휴일' : unit === 'FULL' ? '종일' : unit === 'AM' ? '오전' : unit === 'PM' ? '오후' : ''}</div>
                       </button>
                     )
                   })}

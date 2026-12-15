@@ -8,7 +8,7 @@ import { NextResponse } from 'next/server'
 import { todayKST } from '@/lib/utils/date'
 import { parsePlan, sumPlanDays, validatePlan } from '@/lib/leave/planValidation'
 import {
-  NOTICE_COLUMNS, TOKEN_RE, clientMeta, loadEmployee, loadExistingLeaveDates, loadLeaveStatus,
+  NOTICE_COLUMNS, TOKEN_RE, clientMeta, loadEmployee, loadExistingLeaveDates, loadHolidayChecker, loadLeaveStatus,
   serviceClient, verifyPinWithLock, type NoticeRecord,
 } from '@/lib/leave/promoServer'
 
@@ -47,7 +47,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     // 입력값 검증을 PIN 확인보다 먼저 해서, 형식 오류로 PIN 시도 횟수가 쌓이지 않게 한다
     const status = await loadLeaveStatus(sb, emp, notice.leave_year)
     const existing = await loadExistingLeaveDates(sb, emp, today, `${notice.leave_year}-12-31`)
-    const errors = validatePlan(plan, { today, leaveYear: notice.leave_year, remainingDays: status.remaining, existingDates: existing })
+    const holidays = await loadHolidayChecker(today, `${notice.leave_year}-12-31`)
+    const errors = validatePlan(plan, { today, leaveYear: notice.leave_year, remainingDays: status.remaining, existingDates: existing, isHoliday: holidays.isHoliday })
     if (errors.length) return NextResponse.json({ ok: false, error: errors.join(' / '), errors }, { status: 400 })
 
     const meta = clientMeta(req)

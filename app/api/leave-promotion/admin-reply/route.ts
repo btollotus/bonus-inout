@@ -11,7 +11,7 @@ import { requireAdmin } from '@/lib/auth/require-admin'
 import { todayKST } from '@/lib/utils/date'
 import { parsePlan, sumPlanDays, validatePlan } from '@/lib/leave/planValidation'
 import {
-  UUID_RE, adminLabel, loadEmployee, loadExistingLeaveDates, loadLeaveStatus, serviceClient,
+  UUID_RE, adminLabel, loadEmployee, loadExistingLeaveDates, loadHolidayChecker, loadLeaveStatus, serviceClient,
 } from '@/lib/leave/promoServer'
 
 export async function POST(req: Request) {
@@ -46,7 +46,8 @@ export async function POST(req: Request) {
     if (!emp) return NextResponse.json({ ok: false, error: '직원을 찾을 수 없습니다.' }, { status: 400 })
     const status = await loadLeaveStatus(sb, emp, notice.leave_year)
     const existing = await loadExistingLeaveDates(sb, emp, today, `${notice.leave_year}-12-31`)
-    const errors = validatePlan(plan, { today, leaveYear: notice.leave_year, remainingDays: status.remaining, existingDates: existing })
+    const holidays = await loadHolidayChecker(today, `${notice.leave_year}-12-31`)
+    const errors = validatePlan(plan, { today, leaveYear: notice.leave_year, remainingDays: status.remaining, existingDates: existing, isHoliday: holidays.isHoliday })
     if (errors.length) return NextResponse.json({ ok: false, error: errors.join(' / '), errors }, { status: 400 })
 
     const by = await adminLabel(sb, auth.userId)
