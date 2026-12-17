@@ -43,3 +43,5 @@ next-env.d.ts
 .vercel
 .env*.local
 vercel-recovery-codes-*.txt
+report_*.md
+supabase/migrations_draft/
