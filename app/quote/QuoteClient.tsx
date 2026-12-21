@@ -2335,6 +2335,7 @@ async function logQuoteActivity(row: {
             })
         : [{
             productType: r.request_type === "sheet" ? "전사지" : pt,
+            nickname: r.nickname ?? null,
             colorType: ((r.color_type as "dark" | "white") ?? "dark"),
             isRaise,
             widthMm: r.width_mm,
