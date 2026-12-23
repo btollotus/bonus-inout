@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useCallback } from "react";
+import React, { createContext, useContext, useState, useCallback, useEffect } from "react";
 import { createClient } from "@/lib/supabase/browser";
 
 const supabase = createClient();
@@ -71,6 +71,25 @@ export function PinModal({ employees, onSuccess, onCancel, title = "본인 확�
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState("");
   const [step, setStep] = useState<"select" | "pin">("select");
+  // 직급 표시용 (id → 직급). 화면 표시에만 사용하고 onSuccess로 넘기는 이름에는 섞지 않는다.
+  const [positions, setPositions] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    supabase.from("employees").select("id,position").is("resign_date", null).then(({ data, error }) => {
+      if (cancelled) return;
+      if (error) {
+        console.error("직급 조회 오류:", error.message); // 실패해도 이름만 표시되고 PIN 입력은 그대로 동작
+        return;
+      }
+      const map: Record<string, string> = {};
+      (data ?? []).forEach((e: { id: string; position: string | null }) => {
+        if (e.position) map[e.id] = e.position;
+      });
+      setPositions(map);
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   function handleSelect(emp: { id: string; name: string; pin: string | null }) {
     setSelectedEmployee(emp);
@@ -137,6 +156,9 @@ export function PinModal({ employees, onSuccess, onCancel, title = "본인 확�
                   className="rounded-2xl border-2 border-slate-200 bg-white px-4 py-4 text-center font-bold text-slate-700 hover:border-blue-400 hover:bg-blue-50 active:scale-95 transition-all"
                   onClick={() => handleSelect(emp)}>
                   {emp.name}
+                  {positions[emp.id] && (
+                    <span className="ml-1 text-xs font-normal text-slate-400">{positions[emp.id]}</span>
+                  )}
                   <div className="mt-1 text-[10px] font-normal text-slate-400">
                     {emp.pin ? "PIN 설정됨" : "PIN 미설정"}
                   </div>
@@ -154,6 +176,9 @@ export function PinModal({ employees, onSuccess, onCancel, title = "본인 확�
             </button>
             <div className="mb-1 font-bold text-base text-slate-700 text-center">
               {selectedEmployee?.name}
+              {selectedEmployee && positions[selectedEmployee.id] && (
+                <span className="ml-1 text-sm font-normal text-slate-400">{positions[selectedEmployee.id]}</span>
+              )}
             </div>
             <div className="mb-4 text-sm text-slate-500 text-center">PIN 4자리를 입력하세요</div>
             <div className="flex justify-center gap-3 mb-4">
