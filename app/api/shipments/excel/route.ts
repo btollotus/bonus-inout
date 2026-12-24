@@ -260,7 +260,7 @@ async function buildShipExcel(date: string, customerIds: string[] | null, passwo
     for (const o of orders) {
       const oid = o.id;
       const shipRows = shipsByOrder.get(oid) ?? [];
-      const targetShips = shipRows.length ? shipRows.slice(0, 2) : [null];
+      const targetShips = shipRows.length ? shipRows : [null];
       const lines = linesByOrder.get(oid) ?? [];
 
       const customerName = safeStr(o.customer_name);

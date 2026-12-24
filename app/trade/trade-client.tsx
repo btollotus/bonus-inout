@@ -514,7 +514,8 @@ function buildOrderSummaryText(r: UnifiedRow) {
 }
 
 // ─────────────────────── Sub-components ───────────────────────
-type ShipFormState = { name: string; addr: string; mobile: string; phone: string; msg: string };
+// extra: 배송지 3번째 이후 (배송지 2의 상태에만 담음)
+type ShipFormState = { name: string; addr: string; mobile: string; phone: string; msg: string; extra?: ShipFormState[] };
 const emptyShip = (): ShipFormState => ({ name: "", addr: "", mobile: "", phone: "", msg: "" });
 function ImeSafeInput({ value, onValueChange, className, placeholder, name, autoComplete, inputMode, disabled, lang }: {
   value: string; onValueChange: (v: string) => void; className: string;
@@ -768,7 +769,17 @@ function ShipBlock({ s1, setS1, s2, setS2, two, setTwo, prefix, inpClass }: {
           </div>
           {two ? <ShipmentForm label="" value={s2} onChange={(p) => setS2({ ...s2, ...p })} cls={inpClass} namePrefix={`${prefix}_ship2`} /> : <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-500">2곳 배송이 아니면 비워둡니다.</div>}
         </div>
+        {two ? (s2.extra ?? []).map((x, i) => (
+          <div key={i} className="rounded-2xl border border-slate-200 bg-white p-3">
+            <div className="mb-2 flex items-center justify-between">
+              <div className="text-sm font-semibold">배송지 {i + 3}</div>
+              <button type="button" className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs hover:bg-slate-100" onClick={() => setS2({ ...s2, extra: (s2.extra ?? []).filter((_, j) => j !== i) })}>삭제</button>
+            </div>
+            <ShipmentForm label="" value={x} onChange={(p) => setS2({ ...s2, extra: (s2.extra ?? []).map((y, j) => (j === i ? { ...y, ...p } : y)) })} cls={inpClass} namePrefix={`${prefix}_ship${i + 3}`} />
+          </div>
+        )) : null}
       </div>
+      {two ? <button type="button" className="mt-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm hover:bg-slate-50" onClick={() => setS2({ ...s2, extra: [...(s2.extra ?? []), emptyShip()] })}>+ 배송지 추가</button> : null}
       <div className="mt-2 text-xs text-slate-500">※ 배송정보는 주문마다 저장됩니다(스냅샷). 거래처(업체)명과 수화주명은 다를 수 있습니다.</div>
     </div>
   );
@@ -1635,13 +1646,15 @@ const [toYMD, setToYMD] = useState(addDays(todayYMD(), 15));
     const sorted = [...shipments].sort((a, b) => (a.seq ?? 1) - (b.seq ?? 1));
     const s1 = sorted.find((x) => (x.seq ?? 1) === 1), s2 = sorted.find((x) => (x.seq ?? 1) === 2);
     setS1(s1 ? { name: String(s1.ship_to_name ?? ""), addr: String(s1.ship_to_address1 ?? ""), mobile: String(s1.ship_to_mobile ?? ""), phone: String(s1.ship_to_phone ?? ""), msg: String(s1.delivery_message ?? "") } : emptyShip());
-    if (s2) { setTwo(true); setS2({ name: String(s2.ship_to_name ?? ""), addr: String(s2.ship_to_address1 ?? ""), mobile: String(s2.ship_to_mobile ?? ""), phone: String(s2.ship_to_phone ?? ""), msg: String(s2.delivery_message ?? "") }); }
+    if (s2) { setTwo(true); setS2({ name: String(s2.ship_to_name ?? ""), addr: String(s2.ship_to_address1 ?? ""), mobile: String(s2.ship_to_mobile ?? ""), phone: String(s2.ship_to_phone ?? ""), msg: String(s2.delivery_message ?? ""), extra: sorted.filter((x) => (x.seq ?? 1) >= 3).map((x) => ({ name: String(x.ship_to_name ?? ""), addr: String(x.ship_to_address1 ?? ""), mobile: String(x.ship_to_mobile ?? ""), phone: String(x.ship_to_phone ?? ""), msg: String(x.delivery_message ?? "") })) }); }
     else { setTwo(false); setS2(emptyShip()); }
   }
 
   function buildShipPayloads(orderId: string, s1: ShipFormState, s2: ShipFormState, two: boolean) {
     const payloads: any[] = [{ order_id: orderId, seq: 1, ship_to_name: s1.name.trim(), ship_to_address1: s1.addr.trim(), ship_to_mobile: normText(s1.mobile), ship_to_phone: normText(s1.phone), delivery_message: normText(s1.msg), created_by: null }];
     if (two) payloads.push({ order_id: orderId, seq: 2, ship_to_name: s2.name.trim(), ship_to_address1: s2.addr.trim(), ship_to_mobile: normText(s2.mobile), ship_to_phone: normText(s2.phone), delivery_message: normText(s2.msg), created_by: null });
+    // 배송지 3번째 이후 — 모든 칸이 빈 배송지는 저장하지 않음
+    if (two) (s2.extra ?? []).filter((x) => [x.name, x.addr, x.mobile, x.phone, x.msg].some((v) => v.trim())).forEach((x, i) => payloads.push({ order_id: orderId, seq: i + 3, ship_to_name: x.name.trim(), ship_to_address1: x.addr.trim(), ship_to_mobile: normText(x.mobile), ship_to_phone: normText(x.phone), delivery_message: normText(x.msg), created_by: null }));
     return payloads;
   }
 
