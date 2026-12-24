@@ -634,7 +634,7 @@ export default function ProductionClient() {
       if (woErr) throw woErr;
       // 같은 바코드의 최근 작업지시서 품목 이미지를 가져옴 (조회 실패·이미지 없음이면 빈 배열로 진행)
       const { data: prevImgRows } = await supabase.from("work_order_items").select("images").eq("barcode_no", kiseongSelected.barcode).order("created_at", { ascending: false }).limit(20);
-      const prevImages: string[] = ((prevImgRows ?? []) as { images: string[] | null }[]).find((r) => (r.images ?? []).length > 0)?.images ?? [];
+      const prevImages: string[] = kiseongSelected.barcode === "BO202604020001" ? [] : ((prevImgRows ?? []) as { images: string[] | null }[]).find((r) => (r.images ?? []).length > 0)?.images ?? []; // 도눔(50*35mm)은 고객 주문 이미지가 재고생산에 섞이지 않도록 제외
       const { error: itemErr } = await supabase.from("work_order_items").insert({ work_order_id: wo.id, delivery_date: `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,"0")}-${String(today.getDate()).padStart(2,"0")}`, sub_items: [{ name: kiseongSelected.product_name, qty: toInt(kActualQty) }], order_qty: toInt(kActualQty), barcode_no: kiseongSelected.barcode, actual_qty: toInt(kActualQty), unit_weight: kUnitWeight ? toNum(kUnitWeight) : (kiseongSelected.weight_g ?? null), expiry_date: null, images: prevImages });
       if (itemErr) {
         console.error("[saveKiseongOrder] work_order_items insert 실패:", itemErr.message, itemErr);
