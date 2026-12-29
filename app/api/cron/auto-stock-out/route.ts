@@ -22,6 +22,19 @@ export async function GET(request: NextRequest) {
 
     console.log(`[auto-stock-out] 실행일 KST: ${todayStr}`);
 
+    // 0. 최근 14일 출고분 중 출고(OUT) 기록이 빠진 건 보완 — 완료 후 출고일 변경, 출고일 지난 뒤 포장완료, Cron 실패 대비
+    //    실패해도 아래 오늘 출고 처리는 그대로 진행
+    try {
+      const { data: missedRows, error: missedErr } = await supabase.rpc("rpc_backfill_missing_stock_out", { p_days: 14 });
+      if (missedErr) console.error("[auto-stock-out] 누락 출고 보완 실패:", missedErr.message);
+      for (const r of (missedRows ?? []) as any[]) {
+        const line = `[auto-stock-out] 누락 출고 보완 (${r.r_status}): ${r.r_work_order_no} - ${r.r_item_name} / 수량 ${r.r_qty} / 재고 ${r.r_balance} / 출고일 ${r.r_out_date}`;
+        if (r.r_status === "출고추가") console.log(line); else console.error(line);
+      }
+    } catch (missedEx: any) {
+      console.error("[auto-stock-out] 누락 출고 보완 예외:", missedEx?.message ?? missedEx);
+    }
+
     // 1. 오늘 출고일인 주문 조회
     const { data: orders, error: ordersErr } = await supabase
       .from("orders")
